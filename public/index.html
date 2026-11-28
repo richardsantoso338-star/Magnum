@@ -3464,6 +3464,7 @@
 
       const totalAmount = product.price * qty;
       const order = db.createOrder({
+        customer_type: 'B2B',
         customer_name: customer.name,
         customer_phone: customer.phone,
         customer_email: customer.email,
@@ -3963,6 +3964,7 @@
       if (!deal) return;
 
       const order = db.createOrder({
+        customer_type: 'B2B',
         customer_name: deal.company_name,
         customer_phone: '081299887766',
         customer_email: 'finance@' + deal.company_name.toLowerCase().replace(/[^a-z0-9]/g, '') + '.com',
@@ -4940,6 +4942,36 @@
     function updateB2CTicketStatus(id,status) {
       const t=(db.data.tickets||[]).find(x=>x.id===id);if(t){t.status=status;db.saveData();renderApp();}
     }
+
+
+    // Keep website checkout connected to the same browser-local customer registry.
+    // This is a demo-only sync, not a payment gateway or shared server database.
+    const _magnumCreateOrderOriginal = MagnumDatabase.prototype.createOrder;
+    MagnumDatabase.prototype.createOrder = function(orderData) {
+      orderData.customer_type = orderData.customer_type || 'B2C';
+      const savedOrder = _magnumCreateOrderOriginal.call(this, orderData);
+      if (savedOrder && savedOrder.customer_type === 'B2C') {
+        this.data.customers_b2c = this.data.customers_b2c || [];
+        const email = String(savedOrder.customer_email || '').trim().toLowerCase();
+        const phone = String(savedOrder.customer_phone || '').trim();
+        let customer = this.data.customers_b2c.find(c =>
+          (email && String(c.email || '').trim().toLowerCase() === email) ||
+          (phone && String(c.phone || '').trim() === phone)
+        );
+        if (!customer) {
+          customer = { id: savedOrder.user_id || Date.now(), full_name: savedOrder.customer_name || 'Guest Customer', email, phone, notes: '', created_at: savedOrder.created_at };
+          this.data.customers_b2c.unshift(customer);
+        } else {
+          customer.full_name = savedOrder.customer_name || customer.full_name;
+          customer.email = email || customer.email;
+          customer.phone = phone || customer.phone;
+          customer.last_order_at = savedOrder.created_at;
+        }
+        savedOrder.customer_id = customer.id;
+        this.saveData();
+      }
+      return savedOrder;
+    };
 
     // =========================================================================
     // 22. MASTER ROUTER & APPLICATION RENDERER
