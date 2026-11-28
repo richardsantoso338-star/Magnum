@@ -862,7 +862,22 @@
       currentPage: 'home',
       pageParams: {},
       crmModule: 'dashboard',
+      crmMode: (() => {
+        try {
+          const saved = localStorage.getItem('magnum_crm_mode_v1');
+          return saved === 'b2b' ? 'b2b' : 'b2c';
+        } catch (e) { return 'b2c'; }
+      })(),
       crmFilter: 'all',
+
+      setCrmMode(mode) {
+        if (mode !== 'b2b' && mode !== 'b2c') return;
+        if (!this.user || !['Admin', 'Staff'].includes(this.user.role)) return;
+        this.crmMode = mode;
+        try { localStorage.setItem('magnum_crm_mode_v1', mode); } catch (e) {}
+        this.crmModule = 'dashboard';
+        renderApp();
+      },
       cart: [],
       searchQuery: '',
       selectedCategory: 'all',
@@ -3011,20 +3026,23 @@
       }
 
       const activeMod = AppState.crmModule || 'dashboard';
+      const activeMode = AppState.crmMode === 'b2b' ? 'b2b' : 'b2c';
 
-      const modules = [
-        { id: 'dashboard', label: '1. Dashboard & KPI', icon: '📊' },
-        { id: 'orders', label: '2. Pesanan & Transaksi', icon: '📦' },
-        { id: 'customers', label: '3. Pelanggan B2B & B2C', icon: '👥' },
-        { id: 'companies', label: '4. Perusahaan Klien', icon: '🏢' },
-        { id: 'contacts', label: '5. Kontak Bisnis', icon: '📇' },
-        { id: 'deals', label: '6. Pipeline Deals', icon: '💼' },
-        { id: 'tasks', label: '7. Tugas & Aktivitas', icon: '📅' },
-        { id: 'products', label: '8. Produk & Harga', icon: '🍦' },
-        { id: 'inventory', label: '9. Log Inventaris', icon: '📋' },
-        { id: 'reports', label: '10. Laporan Penjualan', icon: '📈' },
-        { id: 'settings', label: '11. Pengaturan & Staf', icon: '⚙️' }
+      const allModules = [
+        { id: 'dashboard', label: 'Dashboard & KPI', icon: '📊', modes: ['b2b', 'b2c'] },
+        { id: 'orders', label: 'Pesanan & Transaksi', icon: '📦', modes: ['b2c'] },
+        { id: 'customers', label: 'Pelanggan', icon: '👥', modes: ['b2c'] },
+        { id: 'companies', label: 'Perusahaan Klien', icon: '🏢', modes: ['b2b'] },
+        { id: 'contacts', label: 'Kontak Bisnis', icon: '📇', modes: ['b2b'] },
+        { id: 'deals', label: 'Pipeline Deals', icon: '💼', modes: ['b2b'] },
+        { id: 'tasks', label: 'Tugas & Aktivitas', icon: '📅', modes: ['b2b'] },
+        { id: 'products', label: 'Produk & Harga', icon: '🍦', modes: ['b2c'] },
+        { id: 'inventory', label: 'Log Inventaris', icon: '📋', modes: ['b2c'] },
+        { id: 'reports', label: 'Laporan', icon: '📈', modes: ['b2b', 'b2c'] },
+        { id: 'settings', label: 'Pengaturan & Staf', icon: '⚙️', modes: ['b2b', 'b2c'] }
       ];
+      const modules = allModules.filter(m => m.modes.includes(activeMode));
+      if (!modules.some(m => m.id === activeMod)) AppState.crmModule = 'dashboard';
 
       return `
         <div class="min-h-screen bg-neutral-950 flex flex-col md:flex-row pb-16 md:pb-0">
@@ -3070,9 +3088,13 @@
           <main class="flex-1 flex flex-col min-w-0 overflow-y-auto">
             <!-- Topbar -->
             <header class="h-16 bg-neutral-900/60 backdrop-blur-md border-b border-neutral-800 px-6 flex items-center justify-between shrink-0">
-              <div class="flex items-center gap-3">
-                <h2 class="text-base font-extrabold text-white">
-                  ${modules.find(m => m.id === activeMod)?.label || 'Dashboard'}
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="inline-flex rounded-xl border border-amber-500/30 bg-neutral-950 p-1 shrink-0" role="group" aria-label="Pilih mode CRM">
+                  <button type="button" onclick="AppState.setCrmMode('b2c')" aria-pressed="${activeMode === 'b2c'}" class="px-3 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition ${activeMode === 'b2c' ? 'bg-amber-500 text-neutral-950 shadow' : 'text-neutral-400 hover:text-white'}">B2C <span class="hidden sm:inline">– Consumer</span></button>
+                  <button type="button" onclick="AppState.setCrmMode('b2b')" aria-pressed="${activeMode === 'b2b'}" class="px-3 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition ${activeMode === 'b2b' ? 'bg-amber-500 text-neutral-950 shadow' : 'text-neutral-400 hover:text-white'}">B2B <span class="hidden sm:inline">– Business</span></button>
+                </div>
+                <h2 class="hidden lg:block text-sm font-extrabold text-white truncate">
+                  ${modules.find(m => m.id === AppState.crmModule)?.label || 'Dashboard'}
                 </h2>
               </div>
 
