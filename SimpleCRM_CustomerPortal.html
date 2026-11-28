@@ -821,13 +821,42 @@
       }
 
       authenticate(identifier, password) {
-        const idLower = identifier.trim().toLowerCase();
-        const user = this.data.users.find(u =>
-          (u.email.toLowerCase() === idLower || u.username.toLowerCase() === idLower) &&
-          u.password_hash === password
-        );
-        if (!user) return { ok: false, message: 'Email / Username atau Password salah.' };
-        if (user.status !== 'Active') return { ok: false, message: 'Akun Anda sedang dinonaktifkan oleh Administrator.' };
+        // Normalisasi email/username agar tidak gagal karena huruf besar,
+        // spasi di awal/akhir, atau awalan alias @ dan #.
+        const normalizeLoginId = (value) => String(value ?? '')
+          .trim()
+          .toLowerCase()
+          .replace(/^[@#]+/, '');
+
+        const id = normalizeLoginId(identifier);
+        const enteredPassword = String(password ?? '');
+        const users = Array.isArray(this.data?.users) ? this.data.users : [];
+
+        if (!id || !enteredPassword) {
+          return { ok: false, message: 'Email/Username dan Password wajib diisi.' };
+        }
+
+        const user = users.find((u) => {
+          if (!u || typeof u !== 'object') return false;
+
+          const email = normalizeLoginId(u.email);
+          const username = normalizeLoginId(u.username);
+          // Mendukung format data lama yang menyimpan password pada field
+          // "password", sekaligus format saat ini "password_hash".
+          const savedPassword = String(u.password_hash ?? u.password ?? '');
+
+          return (email === id || username === id) &&
+            savedPassword === enteredPassword;
+        });
+
+        if (!user) {
+          return { ok: false, message: 'Email/Username atau Password salah. Periksa kembali data akun Anda.' };
+        }
+
+        if (String(user.status ?? 'Active').toLowerCase() !== 'active') {
+          return { ok: false, message: 'Akun Anda sedang dinonaktifkan oleh Administrator.' };
+        }
+
         return { ok: true, user };
       }
 
