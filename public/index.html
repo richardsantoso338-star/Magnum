@@ -862,24 +862,7 @@
       currentPage: 'home',
       pageParams: {},
       crmModule: 'dashboard',
-      crmMode: (() => {
-        try {
-          const saved = localStorage.getItem('magnum_crm_mode_v1');
-          return saved === 'b2b' ? 'b2b' : 'b2c';
-        } catch (e) { return 'b2c'; }
-      })(),
       crmFilter: 'all',
-
-      setCrmMode(mode) {
-        if (mode !== 'b2b' && mode !== 'b2c') return;
-        if (!this.user || !['Admin', 'Staff'].includes(this.user.role)) return;
-        if (this.crmMode === mode) return;
-        this.crmMode = mode;
-        try { localStorage.setItem('magnum_crm_mode_v1', mode); } catch (e) {}
-        this.crmModule = 'dashboard';
-        showToast(mode === 'b2b' ? 'Mode B2B – Business Management aktif.' : 'Mode B2C – Consumer Management aktif.', 'info');
-        renderApp();
-      },
       cart: [],
       searchQuery: '',
       selectedCategory: 'all',
@@ -3028,28 +3011,20 @@
       }
 
       const activeMod = AppState.crmModule || 'dashboard';
-      const activeMode = AppState.crmMode === 'b2b' ? 'b2b' : 'b2c';
 
-      const allModules = [
-        { id: 'dashboard', label: 'Dashboard & KPI', icon: '📊', modes: ['b2b', 'b2c'] },
-        { id: 'orders', label: 'Purchase History', icon: '📦', modes: ['b2c'] },
-        { id: 'customers', label: 'Customers', icon: '👥', modes: ['b2c'] },
-        { id: 'loyalty', label: 'Loyalty Program', icon: '🏅', modes: ['b2c'] },
-        { id: 'segmentation', label: 'Segmentation', icon: '🎯', modes: ['b2c'] },
-        { id: 'analytics', label: 'Customer Analytics', icon: '📈', modes: ['b2c'] },
-        { id: 'followups', label: 'Follow-ups', icon: '🗓️', modes: ['b2c'] },
-        { id: 'support', label: 'Customer Support', icon: '🎧', modes: ['b2c'] },
-        { id: 'companies', label: 'Perusahaan Klien', icon: '🏢', modes: ['b2b'] },
-        { id: 'contacts', label: 'Kontak Bisnis', icon: '📇', modes: ['b2b'] },
-        { id: 'deals', label: 'Pipeline Deals', icon: '💼', modes: ['b2b'] },
-        { id: 'tasks', label: 'Tugas & Aktivitas', icon: '📅', modes: ['b2b'] },
-        { id: 'products', label: 'Produk & Harga', icon: '🍦', modes: ['b2c'] },
-        { id: 'inventory', label: 'Log Inventaris', icon: '📋', modes: ['b2c'] },
-        { id: 'reports', label: 'Laporan', icon: '📈', modes: ['b2b', 'b2c'] },
-        { id: 'settings', label: 'Pengaturan & Staf', icon: '⚙️', modes: ['b2b', 'b2c'] }
+      const modules = [
+        { id: 'dashboard', label: '1. Dashboard & KPI', icon: '📊' },
+        { id: 'orders', label: '2. Pesanan & Transaksi', icon: '📦' },
+        { id: 'customers', label: '3. Pelanggan B2B & B2C', icon: '👥' },
+        { id: 'companies', label: '4. Perusahaan Klien', icon: '🏢' },
+        { id: 'contacts', label: '5. Kontak Bisnis', icon: '📇' },
+        { id: 'deals', label: '6. Pipeline Deals', icon: '💼' },
+        { id: 'tasks', label: '7. Tugas & Aktivitas', icon: '📅' },
+        { id: 'products', label: '8. Produk & Harga', icon: '🍦' },
+        { id: 'inventory', label: '9. Log Inventaris', icon: '📋' },
+        { id: 'reports', label: '10. Laporan Penjualan', icon: '📈' },
+        { id: 'settings', label: '11. Pengaturan & Staf', icon: '⚙️' }
       ];
-      const modules = allModules.filter(m => m.modes.includes(activeMode));
-      if (!modules.some(m => m.id === activeMod)) AppState.crmModule = 'dashboard';
 
       return `
         <div class="min-h-screen bg-neutral-950 flex flex-col md:flex-row pb-16 md:pb-0">
@@ -3094,14 +3069,10 @@
           <!-- CRM Main Area -->
           <main class="flex-1 flex flex-col min-w-0 overflow-y-auto">
             <!-- Topbar -->
-            <header class="min-h-16 bg-neutral-900/60 backdrop-blur-md border-b border-neutral-800 px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="inline-flex rounded-xl border border-amber-500/40 bg-neutral-950 p-1 shrink-0 shadow-inner" role="group" aria-label="Pilih mode CRM">
-                  <button type="button" onclick="AppState.setCrmMode('b2c')" aria-pressed="${activeMode === 'b2c'}" title="Beralih ke Consumer Management" class="min-h-10 px-3 sm:px-4 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all duration-200 ${activeMode === 'b2c' ? 'bg-amber-500 text-neutral-950 shadow-md' : 'text-neutral-400 hover:text-white hover:bg-neutral-800'}">B2C <span class="hidden sm:inline">– Consumer</span></button>
-                  <button type="button" onclick="AppState.setCrmMode('b2b')" aria-pressed="${activeMode === 'b2b'}" title="Beralih ke Business Management" class="min-h-10 px-3 sm:px-4 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all duration-200 ${activeMode === 'b2b' ? 'bg-amber-500 text-neutral-950 shadow-md' : 'text-neutral-400 hover:text-white hover:bg-neutral-800'}">B2B <span class="hidden sm:inline">– Business</span></button>
-                </div>
-                <h2 class="hidden lg:block text-sm font-extrabold text-white truncate">
-                  ${modules.find(m => m.id === AppState.crmModule)?.label || 'Dashboard'}
+            <header class="h-16 bg-neutral-900/60 backdrop-blur-md border-b border-neutral-800 px-6 flex items-center justify-between shrink-0">
+              <div class="flex items-center gap-3">
+                <h2 class="text-base font-extrabold text-white">
+                  ${modules.find(m => m.id === activeMod)?.label || 'Dashboard'}
                 </h2>
               </div>
 
@@ -3120,13 +3091,8 @@
             <!-- Module Body -->
             <div class="p-6 space-y-6">
               ${
-                activeMod === 'orders' ? renderB2CPurchaseHistory() :
-                activeMod === 'customers' ? renderB2CCustomerDirectory() :
-                activeMod === 'loyalty' ? renderB2CLoyalty() :
-                activeMod === 'segmentation' ? renderB2CSegmentation() :
-                activeMod === 'analytics' ? renderB2CAnalytics() :
-                activeMod === 'followups' ? renderB2CFollowUps() :
-                activeMod === 'support' ? renderB2CSupport() :
+                activeMod === 'orders' ? renderCrmOrders() :
+                activeMod === 'customers' ? renderCrmCustomers() :
                 activeMod === 'companies' ? renderCrmCompanies() :
                 activeMod === 'contacts' ? renderCrmContacts() :
                 activeMod === 'deals' ? renderCrmDeals() :
@@ -3147,7 +3113,7 @@
     // 11. CRM MODULE 1: DASHBOARD & KPIS
     // =========================================================================
 
-    function renderB2BDashboardLegacy() {
+    function renderCrmDashboard() {
       const stats = db.getDashboardStats();
       const orders = db.getOrders().slice(0, 5);
       const lowStockProducts = db.getProducts().filter(p => p.stock < 10);
@@ -3464,7 +3430,6 @@
 
       const totalAmount = product.price * qty;
       const order = db.createOrder({
-        customer_type: 'B2B',
         customer_name: customer.name,
         customer_phone: customer.phone,
         customer_email: customer.email,
@@ -3964,7 +3929,6 @@
       if (!deal) return;
 
       const order = db.createOrder({
-        customer_type: 'B2B',
         customer_name: deal.company_name,
         customer_phone: '081299887766',
         customer_email: 'finance@' + deal.company_name.toLowerCase().replace(/[^a-z0-9]/g, '') + '.com',
@@ -4781,197 +4745,6 @@
       showToast('Konfigurasi toko berhasil disimpan.', 'success');
       renderApp();
     }
-
-
-    // =========================================================================
-    // B2C CUSTOMER MANAGEMENT — DEMO MODULES
-    // Browser-local prototype. No live payment or external backend connection.
-    // =========================================================================
-
-    function b2cOrders() {
-      return (db.getOrders() || []).filter(o => (o.customer_type || 'B2C') === 'B2C');
-    }
-    function b2cCustomerRows() {
-      const map = new Map();
-      (db.getB2CCustomers() || []).forEach(c => {
-        const key = String(c.email || c.phone || c.id).toLowerCase();
-        map.set(key, { ...c, name: c.full_name || c.name || 'Customer' });
-      });
-      b2cOrders().forEach(o => {
-        const key = String(o.customer_email || o.customer_phone || o.user_id || o.id).toLowerCase();
-        const current = map.get(key) || {
-          id: o.user_id || ('guest-' + o.id),
-          full_name: o.customer_name || 'Guest Customer',
-          email: o.customer_email || '',
-          phone: o.customer_phone || '',
-          notes: '',
-          created_at: o.created_at
-        };
-        current.name = current.full_name || current.name;
-        map.set(key, current);
-      });
-      return Array.from(map.values()).map(c => {
-        const orders = b2cOrders().filter(o =>
-          (c.email && String(o.customer_email || '').toLowerCase() === String(c.email).toLowerCase()) ||
-          (c.phone && String(o.customer_phone || '') === String(c.phone))
-        );
-        const completed = orders.filter(o => ['Selesai','Completed','Complete'].includes(o.order_status) &&
-          !['Dibatalkan','Refund','Refunded','Dikembalikan'].includes(o.payment_status));
-        const spend = completed.reduce((sum,o) => sum + Number(o.total_amount || o.total_price || 0), 0);
-        const count = completed.length;
-        const level = count >= 31 ? 'Gold' : count >= 11 ? 'Silver' : count >= 1 ? 'Bronze' : 'New';
-        const last = orders.map(o => o.created_at).filter(Boolean).sort().pop() || c.created_at;
-        return { ...c, orders, completedCount: count, spend, level, lastOrder: last };
-      });
-    }
-    function b2cMoney(n) { return formatIDR(Number(n || 0)); }
-    function b2cCard(label,value,sub,icon='•') {
-      return `<div class="bg-neutral-900/80 p-5 rounded-2xl border border-neutral-800"><div class="flex justify-between text-xs text-neutral-400"><span>${label}</span><span>${icon}</span></div><div class="text-2xl font-black text-white mt-2">${value}</div><div class="text-[10px] text-neutral-500 mt-1">${sub || ''}</div></div>`;
-    }
-    function renderCrmDashboard() {
-      if (AppState.crmMode !== 'b2c') return renderB2BDashboardFallback();
-      const orders = b2cOrders();
-      const customers = b2cCustomerRows();
-      const completed = orders.filter(o => ['Selesai','Completed','Complete'].includes(o.order_status) && !['Dibatalkan','Refund','Refunded','Dikembalikan'].includes(o.payment_status));
-      const revenue = completed.reduce((n,o) => n + Number(o.total_amount || o.total_price || 0),0);
-      const newCustomers = customers.filter(c => !c.completedCount).length;
-      const repeat = customers.filter(c => c.completedCount > 1).length;
-      const levels = ['Bronze','Silver','Gold'].map(level => [level,customers.filter(c=>c.level===level).length]);
-      const recent = [...orders].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,6);
-      return `
-        <div class="space-y-6 text-left">
-          <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-xl font-black text-white">B2C Customer Dashboard</h2><p class="text-xs text-neutral-400">Ringkasan pelanggan retail dan performa transaksi</p></div><span class="badge badge-pending">DEMO MODE · Browser storage</span></div>
-          <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
-            ${b2cCard('Total Customers',customers.length,'Pelanggan terdaftar','👥')}
-            ${b2cCard('New Customers',newCustomers,'Belum memiliki transaksi selesai','✨')}
-            ${b2cCard('Completed Transactions',completed.length,'Pesanan selesai dan tidak direfund','🛍️')}
-            ${b2cCard('Total Sales',b2cMoney(revenue),'Dari transaksi selesai','💰')}
-            ${b2cCard('Average Order Value',b2cMoney(completed.length?revenue/completed.length:0),'Rata-rata nilai pesanan','🧾')}
-            ${b2cCard('Repeat Customers',repeat,'Lebih dari satu transaksi selesai','🔁')}
-            ${b2cCard('Active Customers',customers.filter(c=>c.orders.length && (Date.now()-new Date(c.lastOrder).getTime())<90*86400000).length,'Transaksi dalam 90 hari','🟢')}
-            ${b2cCard('Inactive Customers',customers.filter(c=>!c.orders.length || (Date.now()-new Date(c.lastOrder).getTime())>=90*86400000).length,'Tidak ada transaksi 90 hari','🌙')}
-          </div>
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <section class="lg:col-span-1 bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5"><h3 class="font-bold text-sm mb-4">Loyalty Distribution</h3>${levels.map(([n,v])=>`<div class="mb-4"><div class="flex justify-between text-xs mb-1"><span>${n}</span><b>${v}</b></div><div class="h-2 bg-neutral-800 rounded-full overflow-hidden"><div class="h-full bg-amber-500" style="width:${customers.length?v/customers.length*100:0}%"></div></div></div>`).join('')}</section>
-            <section class="lg:col-span-2 bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5"><div class="flex justify-between mb-3"><h3 class="font-bold text-sm">Recent Transactions</h3><button onclick="AppState.crmModule='orders';renderApp()" class="text-xs text-amber-400">View all →</button></div>
-              <div class="overflow-x-auto"><table class="w-full text-xs"><thead class="text-neutral-500 border-b border-neutral-800"><tr><th class="text-left py-2">Order ID</th><th class="text-left">Customer</th><th class="text-right">Total</th><th class="text-right">Status</th></tr></thead><tbody>${recent.map(o=>`<tr class="border-b border-neutral-800/60"><td class="py-3 font-mono text-amber-400">${escapeHtml(o.order_number||'-')}</td><td>${escapeHtml(o.customer_name||'-')}</td><td class="text-right">${b2cMoney(o.total_amount||o.total_price)}</td><td class="text-right">${escapeHtml(o.order_status||'Pending')}</td></tr>`).join('') || '<tr><td colspan="4" class="py-5 text-center text-neutral-500">Belum ada transaksi</td></tr>'}</tbody></table></div>
-            </section>
-          </div>
-          <div class="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5"><h3 class="font-bold text-sm mb-3">Recent Customers</h3><div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">${customers.slice(0,6).map(c=>`<div class="p-3 rounded-xl bg-neutral-950 border border-neutral-800"><div class="font-bold text-sm">${escapeHtml(c.full_name||c.name||'-')}</div><div class="text-xs text-neutral-500">${escapeHtml(c.email||c.phone||'-')}</div><div class="mt-2 flex justify-between text-xs"><span class="text-amber-400">${c.level}</span><span>${c.completedCount} completed orders</span></div></div>`).join('') || '<p class="text-xs text-neutral-500">Belum ada pelanggan.</p>'}</div></div>
-        </div>`;
-    }
-    function renderB2BDashboardFallback() { return renderB2BDashboardLegacy(); }
-    function renderB2CCustomerDirectory() {
-      const customers=b2cCustomerRows();
-      return `<div class="space-y-5 text-left"><div><h2 class="text-xl font-black">Customer Database</h2><p class="text-xs text-neutral-400">Profil, aktivitas, statistik pembelian, dan catatan pelanggan</p></div>
-      <div class="flex flex-wrap gap-2"><input id="b2c-customer-search" oninput="filterB2CCustomerRows()" placeholder="Cari nama, email, atau nomor telepon..." class="input-dark max-w-md"><button onclick="showB2CCustomerModal()" class="btn-gold">+ Add Customer</button></div>
-      <div class="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-x-auto"><table class="w-full text-xs"><thead class="text-neutral-400 border-b border-neutral-800"><tr><th class="p-3 text-left">Customer</th><th class="p-3">Phone</th><th class="p-3">Transactions</th><th class="p-3">Total Spend</th><th class="p-3">Loyalty</th><th class="p-3">Last Activity</th></tr></thead><tbody id="b2c-customer-rows">${customers.map(b2cCustomerRowHtml).join('')||'<tr><td colspan="6" class="p-6 text-center text-neutral-500">Belum ada pelanggan B2C.</td></tr>'}</tbody></table></div></div>`;
-    }
-    function b2cCustomerRowHtml(c) {
-      return `<tr class="border-b border-neutral-800/60 hover:bg-neutral-800/30"><td class="p-3"><div class="font-bold">${escapeHtml(c.full_name||c.name||'-')}</div><div class="text-neutral-500">${escapeHtml(c.email||'-')}</div></td><td class="p-3 text-center">${escapeHtml(c.phone||'-')}</td><td class="p-3 text-center">${c.completedCount}</td><td class="p-3 text-center text-amber-400">${b2cMoney(c.spend)}</td><td class="p-3 text-center"><span class="badge badge-gold">${c.level}</span></td><td class="p-3 text-center text-neutral-400">${c.lastOrder?formatDate(c.lastOrder):'-'}</td></tr>`;
-    }
-    function filterB2CCustomerRows() {
-      const q=(document.getElementById('b2c-customer-search')?.value||'').toLowerCase();
-      const rows=b2cCustomerRows().filter(c=>[c.full_name,c.name,c.email,c.phone].join(' ').toLowerCase().includes(q));
-      document.getElementById('b2c-customer-rows').innerHTML=rows.map(b2cCustomerRowHtml).join('')||'<tr><td colspan="6" class="p-6 text-center text-neutral-500">Tidak ada hasil.</td></tr>';
-    }
-    function showB2CCustomerModal() {
-      openModal(`<form class="space-y-3" onsubmit="event.preventDefault();saveB2CCustomerDemo()"><h3 class="font-bold text-lg">Tambah Customer</h3><input id="b2c-new-name" class="input-dark" required placeholder="Nama lengkap"><input id="b2c-new-email" class="input-dark" type="email" required placeholder="Email"><input id="b2c-new-phone" class="input-dark" required placeholder="Nomor telepon"><textarea id="b2c-new-notes" class="input-dark" placeholder="Catatan"></textarea><div class="flex justify-end gap-2"><button type="button" class="btn-dark" onclick="closeModal()">Batal</button><button class="btn-gold">Simpan</button></div></form>`);
-    }
-    function saveB2CCustomerDemo() {
-      const c={full_name:document.getElementById('b2c-new-name').value.trim(),email:document.getElementById('b2c-new-email').value.trim().toLowerCase(),phone:document.getElementById('b2c-new-phone').value.trim(),notes:document.getElementById('b2c-new-notes').value.trim()};
-      const existing=(db.getB2CCustomers()||[]).some(x=>x.email&&x.email.toLowerCase()===c.email);
-      if(existing){showToast('Email sudah terdaftar.','error');return;}
-      db.data.customers_b2c.unshift({...c,id:Date.now(),created_at:new Date().toISOString()});db.saveData();closeModal();renderApp();showToast('Customer ditambahkan.','success');
-    }
-    function renderB2CPurchaseHistory() {
-      const orders=[...b2cOrders()].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
-      return `<div class="space-y-5 text-left"><div><h2 class="text-xl font-black">Purchase History</h2><p class="text-xs text-neutral-400">Seluruh pesanan B2C termasuk pending, dibatalkan, dan refund</p></div><div class="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-x-auto"><table class="w-full text-xs"><thead class="text-neutral-400 border-b border-neutral-800"><tr><th class="p-3 text-left">Order ID</th><th class="p-3">Customer</th><th class="p-3">Date</th><th class="p-3">Total</th><th class="p-3">Payment</th><th class="p-3">Order Status</th></tr></thead><tbody>${orders.map(o=>`<tr class="border-b border-neutral-800/60"><td class="p-3 font-mono text-amber-400">${escapeHtml(o.order_number||'-')}</td><td class="p-3">${escapeHtml(o.customer_name||'-')}<div class="text-neutral-500">${escapeHtml(o.customer_email||'')}</div></td><td class="p-3 text-center">${formatDate(o.created_at)}</td><td class="p-3 text-center">${b2cMoney(o.total_amount||o.total_price)}</td><td class="p-3 text-center">${escapeHtml(o.payment_status||'-')}</td><td class="p-3 text-center">${escapeHtml(o.order_status||'-')}</td></tr>`).join('')||'<tr><td colspan="6" class="p-6 text-center text-neutral-500">Belum ada pesanan B2C.</td></tr>'}</tbody></table></div></div>`;
-    }
-    function renderB2CLoyalty() {
-      const customers=b2cCustomerRows();
-      return `<div class="space-y-5 text-left"><h2 class="text-xl font-black">Loyalty Program</h2><p class="text-xs text-neutral-400">Level dihitung dari jumlah transaksi berstatus selesai. Pesanan pending, batal, dan refund tidak dihitung.</p><div class="grid md:grid-cols-3 gap-4">${[['Bronze','1–10 transaksi'],['Silver','11–30 transaksi'],['Gold','31+ transaksi']].map(([n,d])=>`<div class="bg-neutral-900 border border-amber-500/20 rounded-2xl p-5"><div class="text-amber-400 text-lg font-black">${n}</div><div class="text-xs text-neutral-400">${d}</div></div>`).join('')}</div><div class="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-x-auto"><table class="w-full text-xs"><thead class="text-neutral-400"><tr><th class="p-3 text-left">Customer</th><th class="p-3">Completed Transactions</th><th class="p-3">Level</th><th class="p-3">Next Level Progress</th></tr></thead><tbody>${customers.map(c=>{const next=c.level==='Bronze'?11:c.level==='Silver'?31:31;const start=c.level==='Bronze'?0:c.level==='Silver'?10:30;const pct=c.level==='Gold'?100:Math.min(100,Math.max(0,(c.completedCount-start)/(next-start)*100));return `<tr class="border-t border-neutral-800"><td class="p-3">${escapeHtml(c.full_name||c.name)}</td><td class="p-3 text-center">${c.completedCount}</td><td class="p-3 text-center text-amber-400 font-bold">${c.level}</td><td class="p-3"><div class="min-w-24 bg-neutral-800 rounded-full h-2"><div class="bg-amber-500 h-2 rounded-full" style="width:${pct}%"></div></div></td></tr>`}).join('')}</tbody></table></div></div>`;
-    }
-    function b2cSegment(c) {
-      if(!c.completedCount)return 'New';
-      if(c.completedCount>=3 && c.spend>=500000)return 'High Value';
-      if(c.completedCount>=5)return 'Loyal';
-      if(c.completedCount>=2)return 'Regular';
-      return 'New';
-    }
-    function renderB2CSegmentation() {
-      const cs=b2cCustomerRows();
-      const groups=['New','Regular','Loyal','High Value','Inactive'];
-      return `<div class="space-y-5 text-left"><h2 class="text-xl font-black">Customer Segmentation</h2><p class="text-xs text-neutral-400">Segment otomatis berdasarkan riwayat transaksi dan aktivitas terakhir.</p><div class="grid sm:grid-cols-2 xl:grid-cols-5 gap-3">${groups.map(g=>`<div class="bg-neutral-900 border border-neutral-800 rounded-2xl p-4"><div class="text-xs text-neutral-400">${g}</div><div class="text-2xl font-black text-amber-400">${cs.filter(c=>g==='Inactive'?(!c.lastOrder||(Date.now()-new Date(c.lastOrder).getTime())>90*86400000):b2cSegment(c)===g).length}</div></div>`).join('')}</div><div class="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-neutral-400"><th class="p-3 text-left">Customer</th><th class="p-3">Segment</th><th class="p-3">Orders</th><th class="p-3">Spend</th></tr></thead><tbody>${cs.map(c=>`<tr class="border-t border-neutral-800"><td class="p-3">${escapeHtml(c.full_name||c.name)}</td><td class="p-3 text-center">${!c.lastOrder||(Date.now()-new Date(c.lastOrder).getTime())>90*86400000?'Inactive':b2cSegment(c)}</td><td class="p-3 text-center">${c.completedCount}</td><td class="p-3 text-center">${b2cMoney(c.spend)}</td></tr>`).join('')}</tbody></table></div></div>`;
-    }
-    function renderB2CAnalytics() {
-      const cs=b2cCustomerRows(), os=b2cOrders(), done=os.filter(o=>['Selesai','Completed','Complete'].includes(o.order_status)&&!['Dibatalkan','Refund','Refunded','Dikembalikan'].includes(o.payment_status));
-      const rev=done.reduce((n,o)=>n+Number(o.total_amount||o.total_price||0),0);
-      const productCounts={}; done.forEach(o=>(o.items||[]).forEach(i=>productCounts[i.product_name]=(productCounts[i.product_name]||0)+Number(i.qty||1)));
-      const top=Object.entries(productCounts).sort((a,b)=>b[1]-a[1]).slice(0,5);
-      return `<div class="space-y-5 text-left"><h2 class="text-xl font-black">Customer Analytics</h2><div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">${b2cCard('Customers',cs.length,'Total profil pelanggan')}${b2cCard('Transactions',done.length,'Pesanan selesai')}${b2cCard('Revenue',b2cMoney(rev),'Transaksi selesai')}${b2cCard('Repeat Rate',cs.length?Math.round(cs.filter(c=>c.completedCount>1).length/cs.length*100)+'%':'0%','Pelanggan dengan pembelian ulang')}</div><div class="bg-neutral-900 border border-neutral-800 rounded-2xl p-5"><h3 class="font-bold mb-4">Top Products</h3>${top.map(([name,n])=>`<div class="flex justify-between border-b border-neutral-800 py-3 text-sm"><span>${escapeHtml(name)}</span><b class="text-amber-400">${n} pcs</b></div>`).join('')||'<p class="text-xs text-neutral-500">Belum ada data produk dari pesanan selesai.</p>'}</div></div>`;
-    }
-    function renderB2CFollowUps() {
-      const tasks=db.data.b2c_followups||[];
-      return `<div class="space-y-5 text-left"><div class="flex justify-between items-center gap-3"><div><h2 class="text-xl font-black">Customer Follow-ups</h2><p class="text-xs text-neutral-400">Pengingat dan penugasan staf demo</p></div><button class="btn-gold" onclick="showB2CFollowUpModal()">+ Add Reminder</button></div><div class="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-neutral-400"><th class="p-3 text-left">Customer</th><th class="p-3">Reminder</th><th class="p-3">Due Date</th><th class="p-3">Assigned To</th><th class="p-3">Status</th></tr></thead><tbody>${tasks.map(t=>`<tr class="border-t border-neutral-800"><td class="p-3">${escapeHtml(t.customer)}</td><td class="p-3">${escapeHtml(t.note)}</td><td class="p-3 text-center">${escapeHtml(t.date)}</td><td class="p-3 text-center">${escapeHtml(t.assignee)}</td><td class="p-3 text-center"><button onclick="toggleB2CFollowUp(${t.id})" class="badge ${t.done?'badge-success':'badge-pending'}">${t.done?'Done':'Pending'}</button></td></tr>`).join('')||'<tr><td colspan="5" class="p-6 text-center text-neutral-500">Belum ada follow-up.</td></tr>'}</tbody></table></div></div>`;
-    }
-    function showB2CFollowUpModal() {
-      const opts=b2cCustomerRows().map(c=>`<option>${escapeHtml(c.full_name||c.name)}</option>`).join('');
-      openModal(`<form class="space-y-3" onsubmit="event.preventDefault();saveB2CFollowUp()"><h3 class="font-bold text-lg">New Follow-up</h3><select id="b2c-fu-customer" class="input-dark" required>${opts}</select><input id="b2c-fu-note" class="input-dark" required placeholder="Catatan follow-up"><input id="b2c-fu-date" class="input-dark" type="date" required><input id="b2c-fu-assignee" class="input-dark" value="${escapeHtml(AppState.user?.full_name||'Staff')}" placeholder="Assigned staff"><div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="btn-dark">Batal</button><button class="btn-gold">Simpan</button></div></form>`);
-    }
-    function saveB2CFollowUp() {
-      db.data.b2c_followups=db.data.b2c_followups||[];
-      db.data.b2c_followups.unshift({id:Date.now(),customer:document.getElementById('b2c-fu-customer').value,note:document.getElementById('b2c-fu-note').value,date:document.getElementById('b2c-fu-date').value,assignee:document.getElementById('b2c-fu-assignee').value,done:false});
-      db.saveData();closeModal();renderApp();showToast('Follow-up tersimpan.','success');
-    }
-    function toggleB2CFollowUp(id) {
-      const t=(db.data.b2c_followups||[]).find(x=>x.id===id);if(t){t.done=!t.done;db.saveData();renderApp();}
-    }
-    function renderB2CSupport() {
-      const tickets=db.getTickets().filter(t=>t.customer_type==='B2C'||t.user_id||t.sender_email);
-      const statuses=['Open','In Progress','Waiting for Customer','Resolved','Closed'];
-      return `<div class="space-y-5 text-left"><div class="flex justify-between items-center gap-3"><div><h2 class="text-xl font-black">Customer Support</h2><p class="text-xs text-neutral-400">Kelola tiket pertanyaan dan keluhan pelanggan</p></div><button class="btn-gold" onclick="showB2CTicketModal()">+ Create Ticket</button></div><div class="grid sm:grid-cols-2 xl:grid-cols-5 gap-2">${statuses.map(s=>`<div class="bg-neutral-900 border border-neutral-800 rounded-xl p-3 text-xs"><div class="text-neutral-400">${s}</div><b class="text-xl">${tickets.filter(t=>(t.status||'Open')===s).length}</b></div>`).join('')}</div><div class="bg-neutral-900 border border-neutral-800 rounded-2xl overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-neutral-400"><th class="p-3 text-left">Ticket</th><th class="p-3">Customer</th><th class="p-3">Created</th><th class="p-3">Status</th></tr></thead><tbody>${tickets.map(t=>`<tr class="border-t border-neutral-800"><td class="p-3"><b>${escapeHtml(t.subject||t.category||'Support')}</b><div class="text-neutral-500">${escapeHtml(t.message||'')}</div></td><td class="p-3 text-center">${escapeHtml(t.sender_name||'Customer')}</td><td class="p-3 text-center">${formatDate(t.created_at)}</td><td class="p-3 text-center"><select onchange="updateB2CTicketStatus(${t.id},this.value)" class="input-dark">${statuses.map(s=>`<option value="${s}" ${(t.status||'Open')===s?'selected':''}>${s}</option>`).join('')}</select></td></tr>`).join('')||'<tr><td colspan="4" class="p-6 text-center text-neutral-500">Belum ada tiket support.</td></tr>'}</tbody></table></div></div>`;
-    }
-    function showB2CTicketModal() {
-      openModal(`<form class="space-y-3" onsubmit="event.preventDefault();saveB2CTicket()"><h3 class="font-bold text-lg">Create Support Ticket</h3><input id="b2c-ticket-name" class="input-dark" required placeholder="Nama pelanggan"><input id="b2c-ticket-email" class="input-dark" type="email" placeholder="Email pelanggan"><input id="b2c-ticket-subject" class="input-dark" required placeholder="Subjek"><textarea id="b2c-ticket-message" class="input-dark" required placeholder="Deskripsi masalah"></textarea><div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="btn-dark">Batal</button><button class="btn-gold">Buat Tiket</button></div></form>`);
-    }
-    function saveB2CTicket() {
-      db.createTicket({customer_type:'B2C',sender_name:document.getElementById('b2c-ticket-name').value,sender_email:document.getElementById('b2c-ticket-email').value,subject:document.getElementById('b2c-ticket-subject').value,message:document.getElementById('b2c-ticket-message').value});
-      const t=db.data.tickets[0];if(t)t.status='Open';db.saveData();closeModal();renderApp();showToast('Tiket dibuat.','success');
-    }
-    function updateB2CTicketStatus(id,status) {
-      const t=(db.data.tickets||[]).find(x=>x.id===id);if(t){t.status=status;db.saveData();renderApp();}
-    }
-
-
-    // Keep website checkout connected to the same browser-local customer registry.
-    // This is a demo-only sync, not a payment gateway or shared server database.
-    const _magnumCreateOrderOriginal = MagnumDatabase.prototype.createOrder;
-    MagnumDatabase.prototype.createOrder = function(orderData) {
-      orderData.customer_type = orderData.customer_type || 'B2C';
-      const savedOrder = _magnumCreateOrderOriginal.call(this, orderData);
-      if (savedOrder && savedOrder.customer_type === 'B2C') {
-        this.data.customers_b2c = this.data.customers_b2c || [];
-        const email = String(savedOrder.customer_email || '').trim().toLowerCase();
-        const phone = String(savedOrder.customer_phone || '').trim();
-        let customer = this.data.customers_b2c.find(c =>
-          (email && String(c.email || '').trim().toLowerCase() === email) ||
-          (phone && String(c.phone || '').trim() === phone)
-        );
-        if (!customer) {
-          customer = { id: savedOrder.user_id || Date.now(), full_name: savedOrder.customer_name || 'Guest Customer', email, phone, notes: '', created_at: savedOrder.created_at };
-          this.data.customers_b2c.unshift(customer);
-        } else {
-          customer.full_name = savedOrder.customer_name || customer.full_name;
-          customer.email = email || customer.email;
-          customer.phone = phone || customer.phone;
-          customer.last_order_at = savedOrder.created_at;
-        }
-        savedOrder.customer_id = customer.id;
-        this.saveData();
-      }
-      return savedOrder;
-    };
 
     // =========================================================================
     // 22. MASTER ROUTER & APPLICATION RENDERER
