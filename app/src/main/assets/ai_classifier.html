@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>MallHunt Transformers.js Local Engine</title>
+</head>
+<body>
+<script type="module">
+  import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.0';
+
+  env.allowLocalModels = false;
+  env.useBrowserCache = true;
+  if (env.backends?.onnx?.wasm) {
+    env.backends.onnx.wasm.numThreads = 1;
+  }
+
+  let activeModelId = null;
+  let activeTask = null;
+  let activePipeline = null;
+  let e5AnchorVectors = null;
+
+  const INTENT_HYPOTHESES = [
+    { key: 'BARANG_GRATIS', category: 'FREEBIES', effort: 'GRATIS_MURNI', label: 'barang gratis atau barang hibah cuma-cuma tanpa bayar' },
+    { key: 'MAKANAN_MINUMAN_GRATIS', category: 'FREEBIES', effort: 'GRATIS_MURNI', label: 'makanan atau minuman gratis' },
+    { key: 'GIVEAWAY_HADIAH', category: 'GIVEAWAY', effort: 'MODAL_REVIEW', label: 'giveaway undian berhadiah atau hadiah langsung' },
+    { key: 'VOUCHER_CASHBACK', category: 'PROMO', effort: 'SYARAT_BELANJA', label: 'voucher gratis kupon atau cashback' },
+    { key: 'DISKON_TERSEMBUNYI', category: 'PROMO', effort: 'SYARAT_BELANJA', label: 'diskon rahasia tebus murah atau promo tersembunyi' },
+    { key: 'EVENT_MALL_GRATIS', category: 'EVENT', effort: 'GRATIS_MURNI', label: 'event gratis bazar pop-up atau grand opening di mall' },
+    { key: 'SAMPEL_PRODUK', category: 'FREEBIES', effort: 'MODAL_REVIEW', label: 'pembagian sampel atau tester produk gratis dengan syarat review atau follow' },
+    { key: 'BUKAN_PROMO', category: 'NONE', effort: 'NONE', label: 'curhat biasa berita umum atau opini yang bukan promo atau barang gratis' }
+  ];
+
+  const E5_ANCHORS = [
+    {
+      key: 'BARANG_GRATIS', category: 'FREEBIES', effort: 'GRATIS_MURNI',
+      text: 'passage: bagi bagi barang gratis hibah cuma cuma ambil aja rp 0 no min spend kelebihan voucher tiket gratis di mall'
+    },
+    {
+      key: 'MAKANAN_MINUMAN_GRATIS', category: 'FREEBIES', effort: 'GRATIS_MURNI',
+      text: 'passage: minuman gratis kopi gratis es krim gratis makanan gratis di mall review google maps dapat free item'
+    },
+    {
+      key: 'GIVEAWAY_HADIAH', category: 'GIVEAWAY', effort: 'MODAL_REVIEW',
+      text: 'passage: giveaway hadiah langsung lucky draw undian spin wheel menangkan hadiah di mall'
+    },
+    {
+      key: 'VOUCHER_CASHBACK', category: 'PROMO', effort: 'SYARAT_BELANJA',
+      text: 'passage: voucher gratis kupon diskon cashback saldo gratis belanja di tenant mall'
+    },
+    {
+      key: 'DISKON_TERSEMBUNYI', category: 'PROMO', effort: 'SYARAT_BELANJA',
+      text: 'passage: promo tersembunyi secret menu beli 1 gratis 1 b1g1 tebus murah flash sale clearance mall'
+    },
+    {
+      key: 'EVENT_MALL_GRATIS', category: 'EVENT', effort: 'GRATIS_MURNI',
+      text: 'passage: event gratis di mall grand opening bazaar pameran pop up market workshop gratis masuk'
+    },
+    {
+      key: 'SAMPEL_PRODUK', category: 'FREEBIES', effort: 'MODAL_REVIEW',
+      text: 'passage: pembagian sampel gratis free sample tester skincare parfum produk gratis booth mall syarat follow atau review gmap'
+    },
+    {
+      key: 'BUKAN_PROMO', category: 'NONE', effort: 'NONE',
+      text: 'passage: macet di jalan kerja lembur curhat politik cuaca gosip artis tidak ada promo atau barang gratis'
+    }
+  ];
+
+  const VALIDITY_HYPOTHESES = [
+    'promo ini masih berlangsung aktif dan stoknya masih tersedia',
+    'promo ini sudah berakhir kedaluwarsa atau stoknya sudah habis ludes'
+  ];
+
+  const E5_VALIDITY_ANCHORS = [
+    { key: 'AKTIF', text: 'passage: promo masih berlaku hari ini besok minggu ini tersedia ready yuk klaim sekarang masih ada' },
+    { key: 'KEDALUWARSA', text: 'passage: promo sudah berakhir selesai tutup habis sold out ludes kedaluwarsa periode lewat' }
+  ];
+  let e5ValidityVectors = null;
+
+  function notifyProgress(stage, modelId, file, percent) {
+    if (window.AndroidBridge) {
+      window.AndroidBridge.onModelProgress(stage, modelId || '', file || '', Number(percent || 0));
+    }
+  }
+
+  function cosineSimilarity(a, b) {
+    let dot = 0;
+    let na = 0;
+    let nb = 0;
+    for (let i = 0; i < a.length; i++) {
+      dot += a[i] * b[i];
+      na += a[i] * a[i];
+      nb += b[i] * b[i];
+    }
+    return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-8);
+  }
+
+  async function ensurePipeline(modelId) {
+    if (activePipeline && activeModelId === modelId) {
+      return activePipeline;
+    }
+
+    const isE5 = modelId.toLowerCase().includes('e5');
+    const task = isE5 ? 'feature-extraction' : 'zero-shot-classification';
+
+    activePipeline = null;
+    e5AnchorVectors = null;
+    e5ValidityVectors = null;
+    activeModelId = modelId;
+    activeTask = task;
+
+    notifyProgress('DOWNLOADING', modelId, 'Menyiapkan model Transformers.js...', 0);
+
+    const opts = {
+      dtype: 'q8',
+      progress_callback: (ev) => {
+        if (!ev) return;
+        const pct = typeof ev.progress === 'number' ? Math.round(ev.progress) : 0;
+        const fileName = ev.file ? String(ev.file).split('/').pop() : '';
+        if (ev.status === 'ready') {
+          notifyProgress('READY', modelId, fileName, 100);
+        } else if (ev.status === 'progress' || ev.status === 'download' || ev.status === 'initiate') {
+          notifyProgress('DOWNLOADING', modelId, fileName, pct);
+        }
+      }
+    };
+
+    try {
+      activePipeline = await pipeline(task, modelId, opts);
+    } catch (e) {
+      // Retry without explicit dtype if repo only provides default fp32/onnx
+      activePipeline = await pipeline(task, modelId, {
+        progress_callback: opts.progress_callback
+      });
+    }
+
+    if (isE5) {
+      e5AnchorVectors = [];
+      for (const anchor of E5_ANCHORS) {
+        const out = await activePipeline(anchor.text, { pooling: 'mean', normalize: true });
+        e5AnchorVectors.push({ ...anchor, vec: Array.from(out.data) });
+      }
+      e5ValidityVectors = [];
+      for (const va of E5_VALIDITY_ANCHORS) {
+        const out = await activePipeline(va.text, { pooling: 'mean', normalize: true });
+        e5ValidityVectors.push({ ...va, vec: Array.from(out.data) });
+      }
+    }
+
+    notifyProgress('READY', modelId, '', 100);
+    return activePipeline;
+  }
+
+  window.preloadLocalModel = async function(requestId, modelId) {
+    try {
+      await ensurePipeline(modelId);
+      window.AndroidBridge?.onClassificationResult(requestId, JSON.stringify({ status: 'ready', modelId }));
+    } catch (err) {
+      const msg = err?.message || String(err);
+      notifyProgress('ERROR', modelId, msg, 0);
+      window.AndroidBridge?.onClassificationError(requestId, msg);
+    }
+  };
+
+  window.classifyPostLocal = async function(requestId, modelId, rawText) {
+    try {
+      const pipe = await ensurePipeline(modelId);
+      notifyProgress('PROCESSING', modelId, 'Menganalisis konteks & maksud postingan...', 100);
+
+      const text = String(rawText || '').trim();
+      if (!text) {
+        throw new Error('Teks postingan kosong.');
+      }
+
+      if (activeTask === 'feature-extraction') {
+        const qOut = await pipe('query: ' + text, { pooling: 'mean', normalize: true });
+        const qVec = Array.from(qOut.data);
+
+        const scored = e5AnchorVectors.map((a) => ({
+          key: a.key,
+          category: a.category,
+          effort: a.effort,
+          score: cosineSimilarity(qVec, a.vec)
+        })).sort((a, b) => b.score - a.score);
+
+        const nonPromo = scored.find((s) => s.key === 'BUKAN_PROMO')?.score || 0;
+        const promoCandidates = scored.filter((s) => s.key !== 'BUKAN_PROMO');
+        const best = promoCandidates[0];
+        const margin = best.score - nonPromo;
+        const relevancePercent = Math.max(0, Math.min(100, Math.round(((best.score - 0.62) * 240) + (margin * 280))));
+        const isPromo = relevancePercent >= 35 && margin > 0.005;
+
+        const detectedCapabilities = promoCandidates
+          .filter((c) => c.score >= best.score - 0.04 && c.score > 0.70)
+          .slice(0, 3)
+          .map((c) => c.key);
+
+        let validityIntent = 'PERLU_VERIFIKASI';
+        if (e5ValidityVectors && e5ValidityVectors.length === 2) {
+          const actScore = cosineSimilarity(qVec, e5ValidityVectors[0].vec);
+          const expScore = cosineSimilarity(qVec, e5ValidityVectors[1].vec);
+          if (expScore - actScore >= 0.025) {
+            validityIntent = 'KEDALUWARSA';
+          } else if (actScore - expScore >= 0.02) {
+            validityIntent = 'AKTIF';
+          }
+        }
+
+        const result = {
+          modelId,
+          isPromo,
+          relevanceScore: relevancePercent,
+          bestCapability: best.key,
+          category: best.category,
+          effortLevel: best.effort,
+          detectedCapabilities,
+          validityIntent
+        };
+
+        notifyProgress('READY', modelId, '', 100);
+        window.AndroidBridge?.onClassificationResult(requestId, JSON.stringify(result));
+        return;
+      }
+
+      // Zero-shot multilingual NLI classification
+      const candidateLabels = INTENT_HYPOTHESES.map((h) => h.label);
+      const nliRes = await pipe(text, candidateLabels, {
+        hypothesis_template: 'Postingan ini berisi informasi tentang {}.',
+        multi_label: true
+      });
+
+      const scoreByLabel = {};
+      nliRes.labels.forEach((lbl, idx) => {
+        scoreByLabel[lbl] = nliRes.scores[idx];
+      });
+
+      const nonPromoLabel = INTENT_HYPOTHESES.find((h) => h.key === 'BUKAN_PROMO').label;
+      const nonPromoScore = scoreByLabel[nonPromoLabel] || 0;
+
+      const promoScored = INTENT_HYPOTHESES
+        .filter((h) => h.key !== 'BUKAN_PROMO')
+        .map((h) => ({ ...h, score: scoreByLabel[h.label] || 0 }))
+        .sort((a, b) => b.score - a.score);
+
+      const top = promoScored[0];
+      const detectedCapabilities = promoScored
+        .filter((item) => item.score >= 0.42)
+        .slice(0, 3)
+        .map((item) => item.key);
+
+      // Compute semantic relevance score (0-100) from NLI probability vs non-promo contrast
+      const rawScore = (top.score * 0.8) + (Math.max(0, top.score - nonPromoScore) * 0.25);
+      const relevancePercent = Math.max(0, Math.min(100, Math.round(rawScore * 100)));
+      const isPromo = relevancePercent >= 35 && top.score >= nonPromoScore * 0.85;
+
+      // Second NLI pass for promo validity (Aktif vs Kedaluwarsa)
+      const valRes = await pipe(text, VALIDITY_HYPOTHESES, {
+        hypothesis_template: 'Status promo pada postingan ini adalah {}.',
+        multi_label: false
+      });
+      const activeScore = valRes.labels[0] === VALIDITY_HYPOTHESES[0] ? valRes.scores[0] : valRes.scores[1];
+      const expiredScore = valRes.labels[0] === VALIDITY_HYPOTHESES[1] ? valRes.scores[0] : valRes.scores[1];
+
+      let validityIntent = 'PERLU_VERIFIKASI';
+      if (expiredScore >= 0.62) {
+        validityIntent = 'KEDALUWARSA';
+      } else if (activeScore >= 0.58) {
+        validityIntent = 'AKTIF';
+      }
+
+      const result = {
+        modelId,
+        isPromo,
+        relevanceScore: relevancePercent,
+        bestCapability: top.key,
+        category: top.category,
+        effortLevel: top.effort,
+        detectedCapabilities,
+        validityIntent
+      };
+
+      notifyProgress('READY', modelId, '', 100);
+      window.AndroidBridge?.onClassificationResult(requestId, JSON.stringify(result));
+    } catch (err) {
+      const msg = err?.message || String(err);
+      notifyProgress('ERROR', modelId, msg, 0);
+      window.AndroidBridge?.onClassificationError(requestId, msg);
+    }
+  };
+
+  window.AndroidBridge?.onEngineScriptReady();
+</script>
+</body>
+</html>

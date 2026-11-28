@@ -1,0 +1,700 @@
+mkdir -p ~/mallhunt && cd ~/mallhunt
+[ -f go.mod ] || go mod init mallhunt
+
+cat << 'EOF' > models.go
+package main
+
+import "time"
+
+type RawThreadPost struct {
+	PostID      string `json:"post_id"`
+	Author      string `json:"author"`
+	Text        string `json:"text"`
+	PostURL     string `json:"post_url"`
+	PublishedAt string `json:"published_at"`
+	Keyword     string `json:"keyword"`
+}
+
+type MallHuntItem struct {
+	ID                 string    `json:"id"`
+	NamaEvent          string    `json:"nama_event"`
+	NamaMall           string    `json:"nama_mall"`
+	KotaLokasi         string    `json:"kota_lokasi"`
+	Kategori           string    `json:"kategori"`
+	Ringkasan          string    `json:"ringkasan"`
+	TanggalMulai       string    `json:"tanggal_mulai"`
+	TanggalBerakhir    string    `json:"tanggal_berakhir"`
+	StatusKetersediaan string    `json:"status_ketersediaan"`
+	StatusStok         string    `json:"status_stok"`
+	CatatanStok        string    `json:"catatan_stok"`
+	LinkAsli           string    `json:"link_asli"`
+	AuthorThreads      string    `json:"author_threads"`
+	TeksAsliRingkas    string    `json:"teks_asli_ringkas"`
+	KataKunciPencarian string    `json:"kata_kunci_pencarian"`
+	TagSemantik        []string  `json:"tag_semantik"`
+	DiperbaruiPada     time.Time `json:"diperbarui_pada"`
+}
+
+type SyncResponse struct {
+	Status       string         `json:"status"`
+	Pesan        string         `json:"pesan"`
+	TotalItem    int            `json:"total_item"`
+	ItemBaru     int            `json:"item_baru"`
+	TerakhirSync time.Time      `json:"terakhir_sync"`
+	Items        []MallHuntItem `json:"items"`
+}
+
+var DefaultKeywords = []string{
+	"event mall Indonesia", "promo mall Indonesia", "freebies mall Indonesia",
+	"giveaway mall Indonesia", "gratis di mall", "barang hibah mall",
+	"bagi bagi gratis mall", "bazaar mall Indonesia", "grand opening mall", "free gift mall",
+}
+EOF
+
+cat << 'EOF' > semantics.go
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+)
+
+var SemanticLexicon = map[string][]string{
+	"Freebies": {
+		"free", "freebies", "freebie", "free item", "free gift",
+		"gratis", "gratisan", "barang gratis", "produk gratis", "minuman gratis", "makanan gratis",
+		"hibah", "barang hibah", "dihibahkan", "hibah voucher", "hibah tiket",
+		"bagi-bagi", "bagi bagi", "cuma-cuma", "cuma cuma", "tanpa bayar",
+		"rp 0", "rp0", "0 rupiah", "complimentary", "tester gratis",
+		"sampel gratis", "sample gratis", "no min spend", "tanpa minimum belanja",
+		"ambil gratis", "ambil aja", "ga kepake", "kelebihan tiket", "kelebihan voucher",
+	},
+	"Promo": {
+		"promo", "promosi", "diskon", "discount", "potongan harga", "potongan",
+		"cashback", "b1g1", "buy 1 get 1", "beli 1 gratis 1", "buy one get one",
+		"harga spesial", "special price", "flash sale", "clearance sale",
+		"cuci gudang", "banting harga", "voucher", "kupon", "tebus murah",
+		"serba murah", "payday promo", "hemat", "bundling",
+	},
+	"Event": {
+		"event", "bazaar", "bazar", "pameran", "exhibition",
+		"pop-up", "pop up", "popup", "grand opening", "soft opening",
+		"opening", "festival", "fest", "showcase", "meet and greet",
+		"konser mini", "live music", "workshop", "trunk show", "market",
+	},
+	"Giveaway": {
+		"giveaway", "undian", "raffle", "lucky draw", "lucky dip",
+		"spin wheel", "menangkan", "berhadiah", "hadiah langsung",
+		"kontes", "challenge berhadiah", "repost menang",
+	},
+}
+
+var StockLexicon = map[string][]string{
+	"HABIS":    {"sold out", "stok habis", "stock habis", "kuota habis", "sudah habis", "udh habis", "ludes", "closed", "sudah tutup", "berakhir", "slot penuh"},
+	"TERSEDIA": {"masih ada", "masih tersedia", "kuota tersedia", "slot tersedia", "masih buka", "ready", "masih banyak", "yuk merapat", "buruan"},
+}
+
+func ExpandConceptKeywords(input string) []string {
+	q := strings.ToLower(strings.TrimSpace(input))
+	seen := make(map[string]bool)
+	var expanded []string
+	addUnique := func(kw string) {
+		kw = strings.TrimSpace(kw)
+		if kw != "" && !seen[kw] {
+			seen[kw] = true
+			expanded = append(expanded, kw)
+		}
+	}
+	addUnique(input)
+	for _, k := range expandWithGeminiAI(input) {
+		addUnique(k)
+	}
+	var matchedCats []string
+	for cat, synonyms := range SemanticLexicon {
+		if strings.Contains(q, strings.ToLower(cat)) {
+			matchedCats = append(matchedCats, cat)
+			continue
+		}
+		for _, syn := range synonyms {
+			if strings.Contains(q, syn) || strings.Contains(syn, q) {
+				matchedCats = append(matchedCats, cat)
+				break
+			}
+		}
+	}
+	if len(matchedCats) == 0 {
+		matchedCats = []string{"Freebies", "Promo", "Event", "Giveaway"}
+	}
+	for _, cat := range matchedCats {
+		for _, syn := range SemanticLexicon[cat] {
+			addUnique(syn + " mall")
+		}
+	}
+	return expanded
+}
+
+func BuildAllSearchQueries(baseKeywords []string) []string {
+	seen := make(map[string]bool)
+	var all []string
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s != "" && !seen[s] {
+			seen[s] = true
+			all = append(all, s)
+		}
+	}
+	for _, kw := range baseKeywords {
+		add(kw)
+	}
+	for _, sq := range []string{"gratis mall", "barang hibah mall", "hibah voucher mall", "bagi bagi gratis mall", "cuma cuma mall", "beli 1 gratis 1 mall", "b1g1 mall", "pop up market mall", "lucky draw mall"} {
+		add(sq)
+	}
+	for _, k := range expandWithGeminiAI("barang gratis, hibah, promo, event, dan giveaway di mall Indonesia") {
+		add(k)
+	}
+	return all
+}
+
+func AnalyzeSemanticMatches(lowerText string) (string, []string) {
+	bestCat := "Event"
+	bestScore := 0
+	var matchedTags []string
+	seenTag := make(map[string]bool)
+	for _, cat := range []string{"Freebies", "Giveaway", "Promo", "Event"} {
+		score := 0
+		for _, syn := range SemanticLexicon[cat] {
+			if strings.Contains(lowerText, syn) {
+				score += 2
+				if len(strings.Fields(syn)) > 1 {
+					score++
+				}
+				if !seenTag[syn] {
+					seenTag[syn] = true
+					matchedTags = append(matchedTags, syn)
+				}
+			}
+		}
+		if score > bestScore {
+			bestScore = score
+			bestCat = cat
+		}
+	}
+	return bestCat, matchedTags
+}
+
+func expandWithGeminiAI(concept string) []string {
+	apiKey := os.Getenv("GEMINI_API_KEY")
+	if apiKey == "" {
+		return nil
+	}
+	prompt := fmt.Sprintf("Berikan 10 variasi kata kunci pencarian bahasa Indonesia (termasuk bahasa gaul Threads seperti hibah, bagi-bagi, cuma-cuma) untuk menemukan postingan tentang '%s' di mall Indonesia. Jawab HANYA JSON array string.", concept)
+	reqBody, _ := json.Marshal(map[string]any{"contents": []map[string]any{{"parts": []map[string]string{{"text": prompt}}}}})
+	req, err := http.NewRequest(http.MethodPost, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+apiKey, bytes.NewBuffer(reqBody))
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Timeout: 8 * time.Second}).Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	var gemResp struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(body, &gemResp); err != nil || len(gemResp.Candidates) == 0 || len(gemResp.Candidates[0].Content.Parts) == 0 {
+		return nil
+	}
+	raw := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(gemResp.Candidates[0].Content.Parts[0].Text), "```json"), "```"), "```"))
+	var kws []string
+	_ = json.Unmarshal([]byte(raw), &kws)
+	return kws
+}
+EOF
+
+cat << 'EOF' > parser.go
+package main
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+)
+
+func ParseThreadToMallHunt(raw RawThreadPost) MallHuntItem {
+	wib := time.FixedZone("WIB", 7*3600)
+	now := time.Now().In(wib)
+	lowerText := strings.ToLower(raw.Text)
+
+	kategori, tagSemantik := AnalyzeSemanticMatches(lowerText)
+	namaMall, inferredCity := extractMallAndCity(raw.Text, lowerText)
+	kota := detectCity(lowerText)
+	if kota == "Indonesia" && inferredCity != "" {
+		kota = inferredCity
+	}
+
+	tglMulai := "Belum diketahui"
+	if strings.Contains(lowerText, "hari ini") {
+		tglMulai = now.Format("2006-01-02")
+	}
+
+	statusStok := "BELUM TERVERIFIKASI"
+	statusKetersediaan := "BELUM DIKETAHUI"
+	catatanStok := "Cek postingan asli untuk info kuota"
+	if containsAny(lowerText, StockLexicon["HABIS"]) {
+		statusStok = "STOK HABIS"
+		statusKetersediaan = "STOK HABIS"
+		catatanStok = "Disebutkan habis pada postingan"
+	} else if containsAny(lowerText, StockLexicon["TERSEDIA"]) {
+		statusStok = "TERSEDIA"
+		statusKetersediaan = "MASIH BERLANGSUNG"
+		catatanStok = "Tersedia sesuai info postingan"
+	}
+
+	cleanText := strings.TrimSpace(raw.Text)
+	lines := strings.Split(cleanText, "\n")
+	namaEvent := strings.TrimSpace(lines[0])
+	if len(namaEvent) > 85 {
+		namaEvent = namaEvent[:82] + "..."
+	}
+	if namaEvent == "" {
+		namaEvent = fmt.Sprintf("%s di %s", kategori, namaMall)
+	}
+
+	ringkas := strings.Join(strings.Fields(cleanText), " ")
+	if len(ringkas) > 180 {
+		ringkas = ringkas[:177] + "..."
+	}
+
+	id := raw.PostID
+	if id == "" {
+		id = fmt.Sprintf("manual-%d", now.UnixNano())
+	}
+	author := raw.Author
+	if author == "" {
+		author = "@threads_user"
+	} else if !strings.HasPrefix(author, "@") {
+		author = "@" + author
+	}
+	if tagSemantik == nil {
+		tagSemantik = []string{}
+	}
+
+	return MallHuntItem{
+		ID: id, NamaEvent: namaEvent, NamaMall: namaMall, KotaLokasi: kota,
+		Kategori: kategori, Ringkasan: ringkas, TanggalMulai: tglMulai,
+		TanggalBerakhir: "Belum diketahui", StatusKetersediaan: statusKetersediaan,
+		StatusStok: statusStok, CatatanStok: catatanStok, LinkAsli: raw.PostURL,
+		AuthorThreads: author, TeksAsliRingkas: ringkas,
+		KataKunciPencarian: raw.Keyword, TagSemantik: tagSemantik, DiperbaruiPada: now,
+	}
+}
+
+func containsAny(text string, words []string) bool {
+	for _, w := range words {
+		if strings.Contains(text, w) {
+			return true
+		}
+	}
+	return false
+}
+
+func extractMallAndCity(originalText, lowerText string) (string, string) {
+	malls := []struct{ k, n, c string }{
+		{"grand indonesia", "Grand Indonesia", "Jakarta Pusat"},
+		{"kota kasablanka", "Kota Kasablanka", "Jakarta Selatan"},
+		{"kokas", "Kota Kasablanka", "Jakarta Selatan"},
+		{"senayan city", "Senayan City", "Jakarta Pusat"},
+		{"gandaria city", "Gandaria City", "Jakarta Selatan"},
+		{"pondok indah mall", "Pondok Indah Mall", "Jakarta Selatan"},
+		{"kelapa gading", "Mall Kelapa Gading", "Jakarta Utara"},
+		{"central park", "Central Park Mall", "Jakarta Barat"},
+		{"aeon mall bsd", "AEON Mall BSD City", "Tangerang Selatan"},
+		{"margo city", "Margo City", "Depok"},
+		{"tunjungan plaza", "Tunjungan Plaza", "Surabaya"},
+		{"paris van java", "Paris Van Java", "Bandung"},
+	}
+	for _, m := range malls {
+		if strings.Contains(lowerText, m.k) {
+			return m.n, m.c
+		}
+	}
+	re := regexp.MustCompile(`(?i)([A-Z][a-zA-Z0-9\s&'-]{2,35}?\b(?:Mall|Mal|Plaza|Square|Center|Centre|Park|Avenue)\b)`)
+	if match := re.FindStringSubmatch(originalText); len(match) > 1 {
+		return strings.TrimSpace(match[1]), ""
+	}
+	return "Belum diketahui", ""
+}
+
+func detectCity(lowerText string) string {
+	cities := map[string]string{
+		"jaksel": "Jakarta Selatan", "jakpus": "Jakarta Pusat", "jakbar": "Jakarta Barat",
+		"jakut": "Jakarta Utara", "jaktim": "Jakarta Timur", "jakarta": "Jakarta",
+		"bsd": "Tangerang Selatan", "tangerang": "Tangerang", "bekasi": "Bekasi",
+		"depok": "Depok", "bogor": "Bogor", "bandung": "Bandung", "surabaya": "Surabaya", "bali": "Bali",
+	}
+	for k, v := range cities {
+		if strings.Contains(lowerText, k) {
+			return v
+		}
+	}
+	return "Indonesia"
+}
+EOF
+
+cat << 'EOF' > storage.go
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"sync"
+	"time"
+)
+
+type Store struct {
+	mu       sync.RWMutex
+	filePath string
+	items    []MallHuntItem
+	lastSync time.Time
+}
+
+func NewStore(filePath string) *Store {
+	s := &Store{filePath: filePath, items: []MallHuntItem{}}
+	if data, err := os.ReadFile(filePath); err == nil {
+		_ = json.Unmarshal(data, &s.items)
+	}
+	return s
+}
+
+func (s *Store) saveLocked() {
+	if data, err := json.MarshalIndent(s.items, "", "  "); err == nil {
+		_ = os.WriteFile(s.filePath, data, 0644)
+	}
+}
+
+func (s *Store) UpsertMany(incoming []MallHuntItem) (int, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idxMap := make(map[string]int, len(s.items))
+	for i, it := range s.items {
+		idxMap[it.ID] = i
+	}
+	added := 0
+	for _, item := range incoming {
+		if idx, ok := idxMap[item.ID]; ok {
+			if s.items[idx].StatusStok == "STOK HABIS" {
+				item.StatusStok = "STOK HABIS"
+				item.StatusKetersediaan = "STOK HABIS"
+			}
+			s.items[idx] = item
+		} else {
+			s.items = append([]MallHuntItem{item}, s.items...)
+			added++
+		}
+	}
+	s.lastSync = time.Now()
+	s.saveLocked()
+	return added, len(s.items)
+}
+
+func (s *Store) UpdateStatus(id, stok, ketersediaan string) (MallHuntItem, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.items {
+		if s.items[i].ID == id {
+			s.items[i].StatusStok = stok
+			s.items[i].StatusKetersediaan = ketersediaan
+			s.items[i].DiperbaruiPada = time.Now()
+			s.saveLocked()
+			return s.items[i], true
+		}
+	}
+	return MallHuntItem{}, false
+}
+
+func (s *Store) GetAll() ([]MallHuntItem, time.Time) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]MallHuntItem, len(s.items))
+	copy(out, s.items)
+	return out, s.lastSync
+}
+EOF
+
+cat << 'EOF' > fetcher.go
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+func FetchThreadsPosts(token string, baseKeywords []string) ([]RawThreadPost, string, error) {
+	expanded := BuildAllSearchQueries(baseKeywords)
+	if token == "" {
+		now := time.Now().Format(time.RFC3339)
+		return []RawThreadPost{
+			{PostID: "th-2001", Author: "@wargakokas", Text: "Hibah voucher kopi & totebag cuma-cuma! Aku lagi di Kota Kasablanka hari ini dan kelebihan 2 voucher gratis, ambil aja di depan Starbucks lantai GF. Kuota masih ada!", PostURL: "[https://www.threads.net](https://www.threads.net)", PublishedAt: now, Keyword: "barang hibah mall"},
+			{PostID: "th-2002", Author: "@infopromomall", Text: "Bagi-bagi sampel gratis skincare & matcha di Grand Indonesia hari ini! Tanpa minimum belanja (Rp 0), yuk merapat sebelum ludes.", PostURL: "[https://www.threads.net](https://www.threads.net)", PublishedAt: now, Keyword: "bagi bagi gratis mall"},
+			{PostID: "th-2003", Author: "@pemburudiskonjkt", Text: "Beli 1 gratis 1 minuman di Central Park Mall Jakbar! Berlaku untuk semua pengunjung, kuota tersedia setiap hari.", PostURL: "[https://www.threads.net](https://www.threads.net)", PublishedAt: now, Keyword: "beli 1 gratis 1 mall"},
+			{PostID: "th-2004", Author: "@eventhunterid", Text: "Pop-up market & bazaar kuliner di AEON Mall BSD City akhir pekan ini! Ada lucky draw berhadiah voucher belanja.", PostURL: "[https://www.threads.net](https://www.threads.net)", PublishedAt: now, Keyword: "pop up market mall"},
+		}, fmt.Sprintf("Aktif (%d keyword semantik)", len(expanded)), nil
+	}
+
+	client := &http.Client{Timeout: 15 * time.Second}
+	var results []RawThreadPost
+	seen := make(map[string]bool)
+	for _, kw := range expanded {
+		u := fmt.Sprintf("[https://graph.threads.net/v1.0/keyword_search?q=%s&search_type=TOP&fields=id,text,username,permalink,timestamp&access_token=%s](https://graph.threads.net/v1.0/keyword_search?q=%s&search_type=TOP&fields=id,text,username,permalink,timestamp&access_token=%s)", url.QueryEscape(kw), url.QueryEscape(token))
+		resp, err := client.Get(u)
+		if err != nil {
+			continue
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		var parsed struct {
+			Data []struct {
+				ID, Text, Username, Permalink, Timestamp string
+			} `json:"data"`
+		}
+		if json.Unmarshal(body, &parsed) == nil {
+			for _, d := range parsed.Data {
+				if d.ID != "" && !seen[d.ID] {
+					seen[d.ID] = true
+					results = append(results, RawThreadPost{PostID: d.ID, Author: "@" + d.Username, Text: d.Text, PostURL: d.Permalink, PublishedAt: d.Timestamp, Keyword: kw})
+				}
+			}
+		}
+	}
+	return results, fmt.Sprintf("Tarik %d postingan live", len(results)), nil
+}
+EOF
+
+cat << 'EOF' > index.html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MallHunt</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #ffffff; color: #111827; max-width: 600px; margin: 0 auto; padding: 16px; }
+    header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 14px; border-bottom: 1px solid #f3f4f6; margin-bottom: 14px; }
+    h1 { font-size: 1.25rem; font-weight: 800; }
+    .header-actions { display: flex; gap: 8px; }
+    button { border: none; border-radius: 999px; padding: 7px 14px; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: #111827; color: #ffffff; }
+    .btn-ghost { background: #f3f4f6; color: #111827; }
+    .search-input { width: 100%; background: #f3f4f6; border: 1px solid transparent; border-radius: 12px; padding: 10px 14px; font-size: 0.92rem; outline: none; margin-bottom: 12px; }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 12px; border-bottom: 1px solid #f3f4f6; margin-bottom: 4px; scrollbar-width: none; }
+    .tab { background: transparent; color: #6b7280; padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; white-space: nowrap; }
+    .tab.active { background: #111827; color: #ffffff; }
+    .info-line { font-size: 0.78rem; color: #9ca3af; padding: 8px 0; }
+    .panel { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 14px; padding: 14px; margin: 10px 0 14px; }
+    .panel input, .panel textarea { width: 100%; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 9px 12px; font-size: 0.9rem; margin-bottom: 8px; }
+    .post { padding: 16px 0; border-bottom: 1px solid #f3f4f6; }
+    .post-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.82rem; }
+    .author { font-weight: 700; }
+    .pill { font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #f3f4f6; color: #4b5563; }
+    .pill.tersedia { background: #dcfce7; color: #166534; }
+    .pill.habis { background: #fee2e2; color: #991b1b; }
+    .post-title { font-size: 0.98rem; font-weight: 700; margin-bottom: 4px; }
+    .post-meta { font-size: 0.82rem; color: #6b7280; margin-bottom: 8px; }
+    .post-body { font-size: 0.9rem; color: #374151; line-height: 1.45; margin-bottom: 10px; }
+    .post-footer { display: flex; justify-content: space-between; align-items: center; }
+    .link { font-size: 0.82rem; font-weight: 600; color: #2563eb; text-decoration: none; }
+    .stock-btns { display: flex; gap: 6px; }
+    .btn-mini { padding: 4px 10px; font-size: 0.75rem; background: #f3f4f6; color: #4b5563; }
+    .btn-mini.active-ok { background: #dcfce7; color: #166534; }
+    .btn-mini.active-no { background: #fee2e2; color: #991b1b; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>MallHunt</h1>
+    <div class="header-actions">
+      <button class="btn-ghost" onclick="toggleAdd()">+ Tambah</button>
+      <button class="btn-primary" onclick="syncNow()">Sync</button>
+    </div>
+  </header>
+  <div class="panel" id="addPanel" style="display:none;">
+    <input id="inAuthor" placeholder="Username Threads (misal: @infomall)" />
+    <input id="inUrl" placeholder="Link postingan (opsional)" />
+    <textarea id="inText" rows="3" placeholder="Tempel teks postingan promo, gratis, hibah, atau event..."></textarea>
+    <button class="btn-primary" style="width:100%;" onclick="submitPost()">Simpan Postingan</button>
+  </div>
+  <input class="search-input" id="searchBox" placeholder="Cari gratis, hibah, promo, nama mall..." oninput="render()" />
+  <div class="tabs">
+    <button class="tab active" onclick="setCat('ALL', this)">Semua</button>
+    <button class="tab" onclick="setCat('Freebies', this)">Gratis & Hibah</button>
+    <button class="tab" onclick="setCat('Promo', this)">Promo</button>
+    <button class="tab" onclick="setCat('Event', this)">Event</button>
+    <button class="tab" onclick="setCat('Giveaway', this)">Giveaway</button>
+  </div>
+  <div class="info-line" id="statusLine">Memuat...</div>
+  <div id="feed"></div>
+  <script>
+    let items = [], currentCat = 'ALL';
+    const synonyms = [
+      ['free', 'free item', 'freebies', 'gratis', 'gratisan', 'hibah', 'barang hibah', 'bagi-bagi', 'bagi bagi', 'cuma-cuma', 'cuma cuma', 'rp 0', '0 rupiah', 'sampel', 'free gift'],
+      ['promo', 'diskon', 'b1g1', 'beli 1 gratis 1', 'cashback', 'cuci gudang', 'voucher'],
+      ['event', 'bazaar', 'bazar', 'pop-up', 'pop up', 'pameran', 'grand opening', 'festival'],
+      ['giveaway', 'undian', 'raffle', 'lucky draw', 'berhadiah']
+    ];
+    function expandQuery(q) {
+      q = q.toLowerCase().trim();
+      if (!q) return [];
+      const res = new Set([q]);
+      for (const g of synonyms) if (g.some(w => q.includes(w) || w.includes(q))) g.forEach(w => res.add(w));
+      return Array.from(res);
+    }
+    function toggleAdd() { const p = document.getElementById('addPanel'); p.style.display = p.style.display === 'none' ? 'block' : 'none'; }
+    async function load() { const r = await fetch('/api/items'); const d = await r.json(); items = d.items || []; document.getElementById('statusLine').textContent = `${items.length} info ditemukan`; render(); }
+    async function syncNow() { document.getElementById('statusLine').textContent = 'Menyinkronkan...'; const r = await fetch('/api/sync', { method: 'POST' }); const d = await r.json(); items = d.items || []; document.getElementById('statusLine').textContent = `${d.pesan} (${items.length} total)`; render(); }
+    async function submitPost() {
+      const text = document.getElementById('inText').value.trim(); if (!text) return;
+      await fetch('/api/parse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ author: document.getElementById('inAuthor').value.trim(), post_url: document.getElementById('inUrl').value.trim(), text }) });
+      document.getElementById('inText').value = ''; document.getElementById('addPanel').style.display = 'none'; load();
+    }
+    async function updateStock(id, stok, ketersediaan) {
+      await fetch('/api/items/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status_stok: stok, status_ketersediaan: ketersediaan }) });
+      load();
+    }
+    function setCat(cat, el) { currentCat = cat; document.querySelectorAll('.tab').forEach(t => t.classList.remove('active')); el.classList.add('active'); render(); }
+    function render() {
+      const terms = expandQuery(document.getElementById('searchBox').value);
+      const list = items.filter(it => {
+        if (currentCat !== 'ALL' && it.kategori !== currentCat) return false;
+        if (!terms.length) return true;
+        const text = `${it.nama_event} ${it.nama_mall} ${it.kota_lokasi} ${it.ringkasan} ${(it.tag_semantik || []).join(' ')}`.toLowerCase();
+        return terms.some(t => text.includes(t));
+      });
+      const feed = document.getElementById('feed');
+      if (!list.length) { feed.innerHTML = '<div class="info-line" style="text-align:center; padding:32px 0;">Tidak ada hasil.</div>'; return; }
+      feed.innerHTML = list.map(it => {
+        const isOk = it.status_stok === 'TERSEDIA', isNo = it.status_stok === 'STOK HABIS';
+        return `<article class="post"><div class="post-top"><span class="author">${it.author_threads} · <span style="font-weight:500;color:#6b7280;">${it.kategori}</span></span><span class="pill ${isOk?'tersedia':(isNo?'habis':'')}">${it.status_stok}</span></div><div class="post-title">${it.nama_event}</div><div class="post-meta">${it.nama_mall} (${it.kota_lokasi}) · ${it.tanggal_mulai}</div><div class="post-body">${it.ringkasan}</div><div class="post-footer">${it.link_asli?`<a class="link" href="${it.link_asli}" target="_blank">Buka Threads ↗</a>`:'<span></span>'}<div class="stock-btns"><button class="btn-mini ${isOk?'active-ok':''}" onclick="updateStock('${it.id}','TERSEDIA','MASIH BERLANGSUNG')">Ada</button><button class="btn-mini ${isNo?'active-no':''}" onclick="updateStock('${it.id}','STOK HABIS','STOK HABIS')">Habis</button></div></div></article>`;
+      }).join('');
+    }
+    load();
+  </script>
+</body>
+</html>
+EOF
+
+cat << 'EOF' > main.go
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+)
+
+//go:embed index.html
+var dashboardHTML []byte
+var store *Store
+
+func main() {
+	store = NewStore("data.json")
+	if items, _ := store.GetAll(); len(items) == 0 {
+		raws, _, _ := FetchThreadsPosts(os.Getenv("THREADS_ACCESS_TOKEN"), DefaultKeywords)
+		var parsed []MallHuntItem
+		for _, r := range raws {
+			parsed = append(parsed, ParseThreadToMallHunt(r))
+		}
+		store.UpsertMany(parsed)
+	}
+	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(dashboardHTML)
+	})
+	http.HandleFunc("/api/items", func(w http.ResponseWriter, r *http.Request) {
+		items, lastSync := store.GetAll()
+		cat := strings.TrimSpace(r.URL.Query().Get("kategori"))
+		var out []MallHuntItem
+		for _, it := range items {
+			if cat == "" || strings.EqualFold(it.Kategori, cat) {
+				out = append(out, it)
+			}
+		}
+		if out == nil {
+			out = []MallHuntItem{}
+		}
+		writeJSON(w, SyncResponse{Status: "success", Pesan: "Aktif", TotalItem: len(out), TerakhirSync: lastSync, Items: out})
+	})
+	http.HandleFunc("/api/sync", func(w http.ResponseWriter, r *http.Request) {
+		raws, msg, err := FetchThreadsPosts(os.Getenv("THREADS_ACCESS_TOKEN"), DefaultKeywords)
+		if err != nil {
+			writeJSON(w, SyncResponse{Status: "error", Pesan: err.Error(), TerakhirSync: time.Now(), Items: []MallHuntItem{}})
+			return
+		}
+		var parsed []MallHuntItem
+		for _, raw := range raws {
+			parsed = append(parsed, ParseThreadToMallHunt(raw))
+		}
+		added, total := store.UpsertMany(parsed)
+		all, lastSync := store.GetAll()
+		writeJSON(w, SyncResponse{Status: "success", Pesan: msg, TotalItem: total, ItemBaru: added, TerakhirSync: lastSync, Items: all})
+	})
+	http.HandleFunc("/api/parse", func(w http.ResponseWriter, r *http.Request) {
+		var raw RawThreadPost
+		if json.NewDecoder(r.Body).Decode(&raw) == nil {
+			item := ParseThreadToMallHunt(raw)
+			store.UpsertMany([]MallHuntItem{item})
+			writeJSON(w, item)
+		}
+	})
+	http.HandleFunc("/api/items/status", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID, StatusStok, StatusKetersediaan string
+		}
+		if json.NewDecoder(r.Body).Decode(&req) == nil {
+			if up, ok := store.UpdateStatus(req.ID, req.StatusStok, req.StatusKetersediaan); ok {
+				writeJSON(w, up)
+			}
+		}
+	})
+	http.HandleFunc("/api/expand", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query().Get("q")
+		if q == "" {
+			q = "free item"
+		}
+		writeJSON(w, map[string]any{"query": q, "expanded": ExpandConceptKeywords(q)})
+	})
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+
+func writeJSON(w http.ResponseWriter, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(data)
+}
+EOF
+
+go build -o mallhunt . && nohup ./mallhunt > server.log 2>&1 &
+sleep 2
+ssh -o StrictHostKeyChecking=no -p 443 -R0:localhost:8080 a.pinggy.io

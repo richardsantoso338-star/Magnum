@@ -1,0 +1,4 @@
+<resources>
+    <style name="Theme.MallHuntAI" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.SimpleCRM" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

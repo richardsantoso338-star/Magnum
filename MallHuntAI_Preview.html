@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>MallHunt AI — Interactive Preview (Gemini / Claude / ChatGPT Canvas)</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-var: #f3f4f6;
+    --text: #111827;
+    --text-sec: #6b7280;
+    --hairline: #e5e7eb;
+    --spine: #d1d5db;
+    --primary: #0f926a;
+    --on-primary: #ffffff;
+    --mall-bg: #e0f2fe;
+    --mall-fg: #0369a1;
+    --promo-bg: #fef3c7;
+    --promo-fg: #b45309;
+    --free-bg: #dcfce7;
+    --free-fg: #0f7a57;
+    --danger: #dc2626;
+  }
+  body.dark {
+    --bg: #0c0e11;
+    --surface: #14171c;
+    --surface-var: #1f242b;
+    --text: #f3f4f6;
+    --text-sec: #9ca3af;
+    --hairline: #272c35;
+    --spine: #343b46;
+    --primary: #22c58b;
+    --on-primary: #052e1f;
+    --mall-bg: #0c2d48;
+    --mall-fg: #7dd3fc;
+    --promo-bg: #3b2809;
+    --promo-fg: #fcd34d;
+    --free-bg: #0b3324;
+    --free-fg: #6ee7b7;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: #111827;
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    min-height: 100vh;
+  }
+  .phone-shell {
+    width: 100%;
+    max-width: 430px;
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.45);
+  }
+  .preview-banner {
+    background: var(--free-bg);
+    color: var(--free-fg);
+    font-size: 11px;
+    padding: 6px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .preview-banner button {
+    border: 1px solid currentColor;
+    background: transparent;
+    color: inherit;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .header {
+    padding: 10px 14px 8px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--hairline);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .header-row1 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .brand-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .at-logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--text);
+    color: var(--bg);
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .title-wrap { min-width: 0; }
+  .section-title {
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sync-sub {
+    font-size: 11px;
+    color: var(--text-sec);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .pill-btn {
+    height: 34px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline);
+    background: var(--surface-var);
+    color: var(--text);
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pill-btn.primary {
+    background: var(--primary);
+    color: var(--on-primary);
+    border-color: transparent;
+  }
+  .pill-btn.accent {
+    background: var(--free-bg);
+    color: var(--free-fg);
+    border-color: rgba(15,146,106,0.35);
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 17px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .header-row2 {
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .header-row2::-webkit-scrollbar { display: none; }
+  .count-badge {
+    font-size: 11.5px;
+    color: var(--free-fg);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .search-wrap {
+    padding: 8px 14px 4px;
+  }
+  .search-input {
+    width: 100%;
+    border: none;
+    background: var(--surface-var);
+    color: var(--text);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 13px;
+    outline: none;
+  }
+  .chips-row {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 6px 14px 8px;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .chips-row::-webkit-scrollbar { display: none; }
+  .chip {
+    border: 1px solid var(--hairline);
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .chip.active {
+    background: var(--text);
+    color: var(--bg);
+    border-color: var(--text);
+  }
+  .feed {
+    flex: 1;
+    padding-bottom: 84px;
+  }
+  .promo-card {
+    display: flex;
+    padding: 14px 14px 12px;
+    border-bottom: 1px solid var(--hairline);
+    gap: 11px;
+  }
+  .spine-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 38px;
+    flex-shrink: 0;
+  }
+  .avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #0f926a, #0284c7);
+    color: #fff;
+    font-weight: 800;
+    font-size: 13px;
+    display: grid;
+    place-items: center;
+  }
+  .spine-line {
+    width: 2px;
+    flex: 1;
+    background: var(--spine);
+    margin-top: 6px;
+    border-radius: 2px;
+  }
+  .card-body { flex: 1; min-width: 0; }
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .handle {
+    font-weight: 700;
+    font-size: 13.5px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .time-ago { font-size: 11.5px; color: var(--text-sec); white-space: nowrap; }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 6px 0;
+  }
+  .badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+  }
+  .badge.MALL { background: var(--mall-bg); color: var(--mall-fg); }
+  .badge.PROMO { background: var(--promo-bg); color: var(--promo-fg); }
+  .badge.GRATISAN { background: var(--free-bg); color: var(--free-fg); }
+  .badge.meta { background: var(--surface-var); color: var(--text-sec); font-weight: 600; }
+  .card-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    margin: 4px 0;
+    line-height: 1.3;
+  }
+  .card-desc {
+    font-size: 13px;
+    line-height: 1.42;
+    color: var(--text);
+    white-space: pre-line;
+  }
+  .media-strip {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    margin-top: 8px;
+    scrollbar-width: none;
+  }
+  .media-card {
+    min-width: 170px;
+    height: 106px;
+    border-radius: 12px;
+    padding: 10px;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+  }
+  .action-group { display: flex; gap: 6px; }
+  .act-btn {
+    border: 1px solid var(--hairline);
+    background: transparent;
+    color: var(--text-sec);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .act-btn.on {
+    color: var(--primary);
+    border-color: var(--primary);
+    background: var(--free-bg);
+    font-weight: 700;
+  }
+  .fab {
+    position: fixed;
+    right: max(16px, calc(50% - 199px));
+    bottom: 76px;
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    border: none;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-size: 26px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(15, 146, 106, 0.35);
+    cursor: pointer;
+    z-index: 25;
+  }
+  .bottom-nav {
+    position: fixed;
+    bottom: 0;
+    width: 100%;
+    max-width: 430px;
+    background: var(--bg);
+    border-top: 1px solid var(--hairline);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 6px 4px;
+    z-index: 20;
+  }
+  .nav-item {
+    border: none;
+    background: transparent;
+    color: var(--text-sec);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 0;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    position: relative;
+  }
+  .nav-item.active { color: var(--text); font-weight: 800; }
+  .nav-badge {
+    font-size: 10px;
+    background: var(--text);
+    color: var(--bg);
+    border-radius: 999px;
+    padding: 0 5px;
+    margin-left: 3px;
+  }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    z-index: 50;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-sheet {
+    width: 100%;
+    max-width: 430px;
+    max-height: 86vh;
+    overflow-y: auto;
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 20px 20px 0 0;
+    padding: 16px;
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .field {
+    width: 100%;
+    border: 1px solid var(--hairline);
+    background: var(--surface-var);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 10px;
+    font-size: 13px;
+    margin-bottom: 10px;
+    font-family: inherit;
+  }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 84px;
+    transform: translateX(-50%);
+    background: #111827;
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    display: none;
+    z-index: 70;
+    white-space: nowrap;
+  }
+  .empty {
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--text-sec);
+    font-size: 13.5px;
+  }
+</style>
+</head>
+<body>
+<div class="phone-shell">
+  <div class="preview-banner">
+    <span><strong>Web Canvas Preview</strong> · Bisa dirender di Gemini / Claude / ChatGPT</span>
+    <button id="themeBtn" onclick="toggleTheme()">🌙 Dark</button>
+  </div>
+
+  <header class="header">
+    <div class="header-row1">
+      <div class="brand-left">
+        <div class="at-logo">@</div>
+        <div class="title-wrap">
+          <div class="section-title" id="sectionTitle">Event Mall</div>
+          <div class="sync-sub" id="syncSub">Threads Live · Multi-AI Keyless · Auto 30d</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="pill-btn" id="aiModelBtn" onclick="cycleAi()">✨ AI Auto</button>
+        <button class="icon-btn" onclick="openModal('settingsModal')" title="Pengaturan">⚙️</button>
+        <button class="pill-btn primary" onclick="simulateSync()">↻ Sync</button>
+      </div>
+    </div>
+
+    <div class="header-row2">
+      <button class="pill-btn accent" id="threadsLoginBtn" onclick="toggleThreadsLogin()">✓ @mallhunt.id</button>
+      <select class="pill-btn" id="citySelect" onchange="setCity(this.value)">
+        <option value="Semua Kota">📍 Semua Kota</option>
+        <option value="Jabodetabek">📍 Jabodetabek</option>
+        <option value="Surabaya">📍 Surabaya</option>
+        <option value="Bandung">📍 Bandung</option>
+        <option value="Bali">📍 Bali</option>
+      </select>
+      <button class="pill-btn accent" onclick="openModal('exportModal')">⟨/⟩ Salin Kode</button>
+      <span class="count-badge" id="countBadge">0 unik</span>
+    </div>
+  </header>
+
+  <div class="search-wrap">
+    <input class="search-input" id="searchInput" placeholder="Cari mall, brand, kopi gratis, cashback..." oninput="renderFeed()" />
+  </div>
+
+  <div class="chips-row" id="chipsRow"></div>
+  <main class="feed" id="feedList"></main>
+
+  <button class="fab" onclick="openModal('addModal')" title="Tambah atau Analisis Teks Threads">+</button>
+
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-tab="MALL" onclick="setTab('MALL')">🏬<span>Mall <span class="nav-badge" id="bMALL">0</span></span></button>
+    <button class="nav-item" data-tab="PROMO" onclick="setTab('PROMO')">🏷️<span>Promo <span class="nav-badge" id="bPROMO">0</span></span></button>
+    <button class="nav-item" data-tab="GRATISAN" onclick="setTab('GRATISAN')">🎁<span>Gratisan <span class="nav-badge" id="bGRATISAN">0</span></span></button>
+    <button class="nav-item" data-tab="SAVED" onclick="setTab('SAVED')">🔖<span>Simpan <span class="nav-badge" id="bSAVED">0</span></span></button>
+  </nav>
+</div>
+
+<!-- Add / AI Classifier Modal -->
+<div class="modal-backdrop" id="addModal" onclick="if(event.target===this) closeModal('addModal')">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <strong>Ringkas & Klasifikasi Promo Threads</strong>
+      <button class="icon-btn" onclick="closeModal('addModal')">✕</button>
+    </div>
+    <input class="field" id="newHandle" placeholder="Akun Threads (contoh: @giladiskon)" value="@infomall.jkt" />
+    <input class="field" id="newCity" placeholder="Kota / Mall (contoh: Grand Indonesia, Jabodetabek)" value="Jabodetabek" />
+    <textarea class="field" id="newText" rows="4" placeholder="Tempel teks postingan Threads...">GRATIS kopi susu untuk 100 pengunjung pertama di Central Park Mall hari ini! Cukup follow & tunjukkan postingan ini di booth lantai LG.</textarea>
+    <button class="pill-btn primary" style="width:100%;justify-content:center;height:42px;" onclick="addAnalyzedPost()">✨ Analisis AI & Simpan ke Feed</button>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-backdrop" id="settingsModal" onclick="if(event.target===this) closeModal('settingsModal')">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <strong>Pengaturan AI & Sumber Threads</strong>
+      <button class="icon-btn" onclick="closeModal('settingsModal')">✕</button>
+    </div>
+    <p style="font-size:12.5px;color:var(--text-sec);line-height:1.5;margin-top:0;">
+      Pada aplikasi Android asli (Kotlin/Compose), MallHunt AI memakai <strong>ThreadsScraperService</strong> (multi-akun & tag pencarian), <strong>FreeAiRouter</strong> (8 model gratis tanpa API key + fallback ONNX/WASM offline), dan database <strong>Room</strong>.
+    </p>
+    <p style="font-size:12.5px;color:var(--text-sec);line-height:1.5;">
+      File <strong>MallHuntAI_Preview.html</strong> ini adalah pratinjau interaktif yang kompatibel dengan <strong>Gemini Canvas</strong>, <strong>Claude Artifacts</strong>, dan browser HP.
+    </p>
+    <button class="pill-btn primary" style="width:100%;justify-content:center;height:40px;" onclick="closeModal('settingsModal')">Tutup</button>
+  </div>
+</div>
+
+<!-- Export Info Modal -->
+<div class="modal-backdrop" id="exportModal" onclick="if(event.target===this) closeModal('exportModal')">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <strong>Ekspor Proyek Android (APK / Sumber)</strong>
+      <button class="icon-btn" onclick="closeModal('exportModal')">✕</button>
+    </div>
+    <p style="font-size:12.5px;color:var(--text-sec);line-height:1.5;margin-top:0;">
+      • <strong>Untuk pasang di HP Android:</strong> buka menu Settings di Google AI Studio Build -> <em>Generate / Download APK</em>.<br/>
+      • <strong>Untuk dibaca AI (Gemini / Claude / ChatGPT):</strong> gunakan file <code>MallHuntAI_AllCode.txt</code> dari hasil ekstrak ZIP.<br/>
+      • <strong>Untuk pratinjau visual di AI manapun:</strong> buka/tempel file <code>MallHuntAI_Preview.html</code> ini.
+    </p>
+    <button class="pill-btn primary" style="width:100%;justify-content:center;height:40px;" onclick="closeModal('exportModal')">Mengerti</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const AI_MODELS = ["AI Auto", "AI 1: Qwen3", "AI 2: Llama3", "AI 3: DeepSeek", "AI Offline"];
+let aiIdx = 0;
+let activeTab = "MALL";
+let activeCity = "Semua Kota";
+let activeFilter = "ALL";
+let threadsLoggedIn = true;
+
+let posts = [
+  {
+    id: 1, category: "MALL", handle: "@grandindonesia", city: "Jabodetabek", mall: "Grand Indonesia",
+    time: "4m lalu", title: "Pop-Up Exhibition & Live Vinyl Market",
+    desc: "Akhir pekan ini di East Mall Lt. 3! Ada tenant sneakers lokal, workshop gratis, dan voucher belanja Rp100rb untuk 200 pengunjung awal.",
+    code: "GIMARKET100", liked: false, saved: true, hidden: false,
+    media: [
+      { bg: "linear-gradient(135deg,#0f766e,#14b8a6)", label: "📷 Slide 1 · Booth East Mall" },
+      { bg: "linear-gradient(135deg,#0369a1,#38bdf8)", label: "📷 Slide 2 · Jadwal Workshop" }
+    ]
+  },
+  {
+    id: 2, category: "MALL", handle: "@tunjungan_plaza", city: "Surabaya", mall: "Tunjungan Plaza 6",
+    time: "19m lalu", title: "Midnight Culinary Fest & Cashback QRIS",
+    desc: "Jajan kuliner malam mulai 18.00–23.00 WIB di Atrium TP 6. Dapatkan cashback 30% maks Rp25rb pakai QRIS bank rekanan.",
+    code: "TP6FEST30", liked: true, saved: false, hidden: false,
+    media: [
+      { bg: "linear-gradient(135deg,#7c2d12,#ea580c)", label: "📷 Atrium TP 6 Surabaya" }
+    ]
+  },
+  {
+    id: 3, category: "PROMO", handle: "@giladiskon", city: "Jabodetabek", mall: "Kota Kasablanka",
+    time: "9m lalu", title: "Buy 1 Get 1 Minuman Matcha & Kopi Susu",
+    desc: "Berlaku hingga Minggu ini di seluruh outlet Kokas & Senayan City. Tunjukkan kartu member atau aplikasi saat di kasir.",
+    code: "B1G1MATCHA", liked: false, saved: false, hidden: false,
+    media: []
+  },
+  {
+    id: 4, category: "PROMO", handle: "@katalogpromosi", city: "Bandung", mall: "Paris Van Java",
+    time: "32m lalu", title: "Diskon 50% Sepatu Lari & Apparel Olahraga",
+    desc: "Clearance sale akhir bulan di PVJ Bandung, potongan hingga 50% + tambahan diskon 10% minimal belanja Rp500rb.",
+    code: "PVJRUN50", liked: false, saved: false, hidden: false,
+    media: [
+      { bg: "linear-gradient(135deg,#4338ca,#6366f1)", label: "📷 Katalog Diskon 50%" },
+      { bg: "linear-gradient(135deg,#be185d,#f43f5e)", label: "📷 Area Atrium PVJ" }
+    ]
+  },
+  {
+    id: 5, category: "GRATISAN", handle: "@pemburugivaway", city: "Jabodetabek", mall: "Central Park",
+    time: "2m lalu", title: "GRATIS Es Krim & Sample Skincare 30ml",
+    desc: "Cukup scan QR registrasi di Main Atrium Central Park sampai jam 20.00 WIB. Kuota 300 orang/hari selama persediaan masih ada.",
+    code: "FREEICE300", liked: true, saved: true, hidden: false,
+    media: [
+      { bg: "linear-gradient(135deg,#047857,#34d399)", label: "🎁 Klaim Gratis di Atrium" }
+    ]
+  },
+  {
+    id: 6, category: "GRATISAN", handle: "@infobali.promo", city: "Bali", mall: "Beachwalk Kuta",
+    time: "41m lalu", title: "Tiket Masuk Sunset Acoustic & Free Welcome Drink",
+    desc: "Gratis masuk area rooftop stage setiap Jumat–Minggu jam 17.00 WITA plus welcome drink gratis bagi 50 pendaftar pertama.",
+    code: "SUNSETFREE", liked: false, saved: false, hidden: false,
+    media: []
+  }
+];
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(window.__t);
+  window.__t = setTimeout(() => el.style.display = "none", 2200);
+}
+
+function toggleTheme() {
+  document.body.classList.toggle("dark");
+  document.getElementById("themeBtn").textContent = document.body.classList.contains("dark") ? "☀️ Light" : "🌙 Dark";
+}
+
+function cycleAi() {
+  aiIdx = (aiIdx + 1) % AI_MODELS.length;
+  document.getElementById("aiModelBtn").textContent = "✨ " + AI_MODELS[aiIdx];
+  toast("Model AI aktif: " + AI_MODELS[aiIdx]);
+}
+
+function toggleThreadsLogin() {
+  threadsLoggedIn = !threadsLoggedIn;
+  const btn = document.getElementById("threadsLoginBtn");
+  btn.textContent = threadsLoggedIn ? "✓ @mallhunt.id" : "Login Threads";
+  btn.classList.toggle("accent", threadsLoggedIn);
+  toast(threadsLoggedIn ? "Terhubung ke akun @mallhunt.id" : "Mode tanpa login Threads");
+}
+
+function setCity(city) {
+  activeCity = city;
+  renderFeed();
+}
+
+function setTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  const titles = { MALL: "Event Mall", PROMO: "Promo & Disc", GRATISAN: "Gratisan", SAVED: "Tersimpan" };
+  document.getElementById("sectionTitle").textContent = titles[tab];
+  renderFeed();
+}
+
+function setFilter(f) {
+  activeFilter = f;
+  renderFeed();
+}
+
+function toggleLike(id) {
+  const p = posts.find(x => x.id === id);
+  if (p) { p.liked = !p.liked; renderFeed(); }
+}
+
+function toggleSave(id) {
+  const p = posts.find(x => x.id === id);
+  if (p) {
+    p.saved = !p.saved;
+    toast(p.saved ? "Disimpan ke tab Simpan" : "Dihapus dari Simpan");
+    renderFeed();
+  }
+}
+
+function copyPromoCode(code) {
+  if (navigator.clipboard) navigator.clipboard.writeText(code).catch(()=>{});
+  toast("Kode promo disalin: " + code);
+}
+
+function simulateSync() {
+  const sub = document.getElementById("syncSub");
+  sub.textContent = "Menyegarkan feed Threads + AI...";
+  setTimeout(() => {
+    sub.textContent = "Baru saja · Threads Live · Auto 30d";
+    toast("Sinkronisasi selesai (" + posts.filter(p => !p.hidden).length + " item unik)");
+  }, 650);
+}
+
+function addAnalyzedPost() {
+  const handle = document.getElementById("newHandle").value.trim() || "@threads.user";
+  const city = document.getElementById("newCity").value.trim() || "Jabodetabek";
+  const text = document.getElementById("newText").value.trim();
+  if (!text) return toast("Masukkan teks postingan dulu.");
+  const lower = text.toLowerCase();
+  const category = (lower.includes("gratis") || lower.includes("free") || lower.includes("giveaway"))
+    ? "GRATISAN"
+    : (lower.includes("diskon") || lower.includes("promo") || lower.includes("cashback") || lower.includes("b1g1"))
+      ? "PROMO" : "MALL";
+  posts.unshift({
+    id: Date.now(),
+    category,
+    handle: handle.startsWith("@") ? handle : "@" + handle,
+    city: city.includes("Surabaya") ? "Surabaya" : city.includes("Bandung") ? "Bandung" : city.includes("Bali") ? "Bali" : "Jabodetabek",
+    mall: city,
+    time: "Baru saja",
+    title: text.split(/[.!?\n]/)[0].slice(0, 62),
+    desc: text,
+    code: "THREADS" + Math.floor(10 + Math.random() * 89),
+    liked: false,
+    saved: false,
+    hidden: false,
+    media: []
+  });
+  closeModal("addModal");
+  setTab(category);
+  toast("Diklasifikasikan AI sebagai " + category + "!");
+}
+
+function openModal(id) { document.getElementById(id).classList.add("open"); }
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+function renderChips() {
+  const chips = [
+    ["ALL", "Semua"],
+    ["WITH_MEDIA", "Ada Foto"],
+    ["LIKED", "Disukai"]
+  ];
+  document.getElementById("chipsRow").innerHTML = chips.map(([k, label]) =>
+    `<button class="chip ${activeFilter === k ? "active" : ""}" onclick="setFilter('${k}')">${label}</button>`
+  ).join("") + `<button class="chip" onclick="openModal('exportModal')">⟨/⟩ Salin & Ekspor</button>`;
+}
+
+function renderFeed() {
+  renderChips();
+  const q = document.getElementById("searchInput").value.trim().toLowerCase();
+  const visible = posts.filter(p => !p.hidden);
+
+  document.getElementById("bMALL").textContent = visible.filter(p => p.category === "MALL").length;
+  document.getElementById("bPROMO").textContent = visible.filter(p => p.category === "PROMO").length;
+  document.getElementById("bGRATISAN").textContent = visible.filter(p => p.category === "GRATISAN").length;
+  document.getElementById("bSAVED").textContent = visible.filter(p => p.saved).length;
+  document.getElementById("countBadge").textContent = `${visible.length} unik`;
+
+  const list = visible.filter(p => {
+    if (activeTab === "SAVED") { if (!p.saved) return false; }
+    else if (p.category !== activeTab) return false;
+    if (activeCity !== "Semua Kota" && p.city !== activeCity) return false;
+    if (activeFilter === "WITH_MEDIA" && p.media.length === 0) return false;
+    if (activeFilter === "LIKED" && !p.liked) return false;
+    if (q && !(p.title + " " + p.desc + " " + p.handle + " " + p.mall).toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const el = document.getElementById("feedList");
+  if (!list.length) {
+    el.innerHTML = `<div class="empty">Belum ada postingan untuk filter ini. Coba ganti kota atau tekan tombol <strong>+</strong> untuk menguji klasifikasi AI.</div>`;
+    return;
+  }
+
+  el.innerHTML = list.map(p => `
+    <article class="promo-card">
+      <div class="spine-col">
+        <div class="avatar">${p.handle.replace("@","").slice(0,2).toUpperCase()}</div>
+        <div class="spine-line"></div>
+      </div>
+      <div class="card-body">
+        <div class="card-top">
+          <div class="handle">${p.handle} <span style="color:var(--primary)">✓</span></div>
+          <div class="time-ago">${p.time}</div>
+        </div>
+        <div class="badges">
+          <span class="badge ${p.category}">${p.category === "MALL" ? "EVENT MALL" : p.category === "PROMO" ? "PROMO & DISC" : "GRATISAN"}</span>
+          <span class="badge meta">📍 ${p.mall}</span>
+          <span class="badge meta">${p.city}</span>
+        </div>
+        <div class="card-title">${p.title}</div>
+        <div class="card-desc">${p.desc}</div>
+        ${p.media.length ? `<div class="media-strip">${p.media.map(m => `<div class="media-card" style="background:${m.bg}">${m.label}</div>`).join("")}</div>` : ""}
+        <div class="card-actions">
+          <div class="action-group">
+            <button class="act-btn ${p.liked ? "on" : ""}" onclick="toggleLike(${p.id})">${p.liked ? "♥" : "♡"} Suka</button>
+            <button class="act-btn ${p.saved ? "on" : ""}" onclick="toggleSave(${p.id})">${p.saved ? "🔖 Tersimpan" : "🔖 Simpan"}</button>
+          </div>
+          <button class="act-btn" onclick="copyPromoCode('${p.code}')">📋 ${p.code}</button>
+        </div>
+      </div>
+    </article>
+  `).join("");
+}
+
+renderFeed();
+</script>
+</body>
+</html>
