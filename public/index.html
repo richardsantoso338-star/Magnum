@@ -873,9 +873,11 @@
       setCrmMode(mode) {
         if (mode !== 'b2b' && mode !== 'b2c') return;
         if (!this.user || !['Admin', 'Staff'].includes(this.user.role)) return;
+        if (this.crmMode === mode) return;
         this.crmMode = mode;
         try { localStorage.setItem('magnum_crm_mode_v1', mode); } catch (e) {}
         this.crmModule = 'dashboard';
+        showToast(mode === 'b2b' ? 'Mode B2B – Business Management aktif.' : 'Mode B2C – Consumer Management aktif.', 'info');
         renderApp();
       },
       cart: [],
@@ -3087,11 +3089,11 @@
           <!-- CRM Main Area -->
           <main class="flex-1 flex flex-col min-w-0 overflow-y-auto">
             <!-- Topbar -->
-            <header class="h-16 bg-neutral-900/60 backdrop-blur-md border-b border-neutral-800 px-6 flex items-center justify-between shrink-0">
+            <header class="min-h-16 bg-neutral-900/60 backdrop-blur-md border-b border-neutral-800 px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div class="flex items-center gap-3 min-w-0">
-                <div class="inline-flex rounded-xl border border-amber-500/30 bg-neutral-950 p-1 shrink-0" role="group" aria-label="Pilih mode CRM">
-                  <button type="button" onclick="AppState.setCrmMode('b2c')" aria-pressed="${activeMode === 'b2c'}" class="px-3 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition ${activeMode === 'b2c' ? 'bg-amber-500 text-neutral-950 shadow' : 'text-neutral-400 hover:text-white'}">B2C <span class="hidden sm:inline">– Consumer</span></button>
-                  <button type="button" onclick="AppState.setCrmMode('b2b')" aria-pressed="${activeMode === 'b2b'}" class="px-3 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition ${activeMode === 'b2b' ? 'bg-amber-500 text-neutral-950 shadow' : 'text-neutral-400 hover:text-white'}">B2B <span class="hidden sm:inline">– Business</span></button>
+                <div class="inline-flex rounded-xl border border-amber-500/40 bg-neutral-950 p-1 shrink-0 shadow-inner" role="group" aria-label="Pilih mode CRM">
+                  <button type="button" onclick="AppState.setCrmMode('b2c')" aria-pressed="${activeMode === 'b2c'}" title="Beralih ke Consumer Management" class="min-h-10 px-3 sm:px-4 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all duration-200 ${activeMode === 'b2c' ? 'bg-amber-500 text-neutral-950 shadow-md' : 'text-neutral-400 hover:text-white hover:bg-neutral-800'}">B2C <span class="hidden sm:inline">– Consumer</span></button>
+                  <button type="button" onclick="AppState.setCrmMode('b2b')" aria-pressed="${activeMode === 'b2b'}" title="Beralih ke Business Management" class="min-h-10 px-3 sm:px-4 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all duration-200 ${activeMode === 'b2b' ? 'bg-amber-500 text-neutral-950 shadow-md' : 'text-neutral-400 hover:text-white hover:bg-neutral-800'}">B2B <span class="hidden sm:inline">– Business</span></button>
                 </div>
                 <h2 class="hidden lg:block text-sm font-extrabold text-white truncate">
                   ${modules.find(m => m.id === AppState.crmModule)?.label || 'Dashboard'}
