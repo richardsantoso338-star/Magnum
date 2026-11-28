@@ -27,7 +27,7 @@ fun resolveEnvConfig(key: String, fallback: String): String {
 }
 
 android {
-    namespace = "id.hpdealfinder"
+    namespace = "com.simplecrm.portal"
     compileSdk = 35
 
     defaultConfig {
@@ -35,7 +35,7 @@ android {
         minSdk = 23
         targetSdk = 35
         versionCode = 1
-        versionName = "1.2.0"
+        versionName = "1.0.0"
 
         buildConfigField("String", "PAYMENT_GATEWAY_PROVIDER", resolveEnvConfig("PAYMENT_GATEWAY_PROVIDER", "UNCONFIGURED"))
         buildConfigField("String", "PAYMENT_GATEWAY_MERCHANT_ID", resolveEnvConfig("PAYMENT_GATEWAY_MERCHANT_ID", ""))

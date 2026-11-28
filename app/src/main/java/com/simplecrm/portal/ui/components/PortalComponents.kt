@@ -56,7 +56,7 @@ import com.simplecrm.portal.ui.theme.StatusProcessingBg
 import com.simplecrm.portal.ui.theme.StatusProcessingFg
 import com.simplecrm.portal.ui.theme.StatusShippedBg
 import com.simplecrm.portal.ui.theme.StatusShippedFg
-import id.hpdealfinder.R
+import com.simplecrm.portal.R
 
 @Composable
 fun MagnumProductImage(

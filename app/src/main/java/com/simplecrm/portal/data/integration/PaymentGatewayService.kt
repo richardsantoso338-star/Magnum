@@ -2,7 +2,7 @@ package com.simplecrm.portal.data.integration
 
 import com.simplecrm.portal.domain.PaymentGatewayStatusInfo
 import com.simplecrm.portal.security.SecurityUtils
-import id.hpdealfinder.BuildConfig
+import com.simplecrm.portal.BuildConfig
 import java.security.MessageDigest
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec

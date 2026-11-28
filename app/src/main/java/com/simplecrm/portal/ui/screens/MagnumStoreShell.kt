@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Icecream
 import androidx.compose.material.icons.filled.LocalShipping
@@ -50,6 +51,9 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -70,6 +74,7 @@ import com.simplecrm.portal.domain.CompanyInfo
 import com.simplecrm.portal.ui.PortalViewModel
 import com.simplecrm.portal.ui.components.CompanyLogoAvatar
 import com.simplecrm.portal.ui.components.FeedbackBanner
+import com.simplecrm.portal.ui.components.SourceCodeExportDialog
 import com.simplecrm.portal.ui.theme.MagnumGold
 import com.simplecrm.portal.ui.theme.MagnumObsidian
 import kotlinx.coroutines.delay
@@ -140,6 +145,7 @@ fun MagnumStoreShell(
     val storeFeedback by viewModel.storeFeedback.collectAsStateWithLifecycle()
     val miniCartToast by viewModel.miniCartToast.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    var showSourceCodeDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(miniCartToast) {
         if (miniCartToast != null) {
@@ -243,6 +249,17 @@ fun MagnumStoreShell(
                                         contentDescription = "Shopping Cart"
                                     )
                                 }
+                            }
+
+                            IconButton(
+                                onClick = { showSourceCodeDialog = true },
+                                modifier = Modifier.testTag("header_export_code_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Code,
+                                    contentDescription = "Salin Kode ke HP",
+                                    tint = MagnumGold
+                                )
                             }
 
                             TextButton(
@@ -594,6 +611,12 @@ fun MagnumStoreShell(
                     }
                 }
             }
+        }
+
+        if (showSourceCodeDialog) {
+            SourceCodeExportDialog(
+                onDismiss = { showSourceCodeDialog = false }
+            )
         }
     }
 }
